@@ -12,24 +12,15 @@ export async function GET(request: NextRequest) {
       { error: data.error },
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );
-  const events = filterEvents(
-    data.events,
-    query,
-    ["volunteer", "event"],
-    "any",
-    "any",
-    null,
-  );
+  const events = filterEvents(data.events, query, [], "any", "any", null);
   return NextResponse.json(
     {
-      events: events
-        .slice(0, 6)
-        .map((e) => ({
-          id: e.id,
-          title: e.title,
-          place: e.place,
-          date: e.date,
-        })),
+      events: events.slice(0, 6).map((e) => ({
+        id: e.id,
+        title: e.title,
+        place: e.place,
+        date: e.date,
+      })),
       total: events.length,
     },
     { headers: { "Cache-Control": "no-store" } },

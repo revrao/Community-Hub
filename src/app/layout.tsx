@@ -1,8 +1,8 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "./globals.css";
 import { Shell } from "@/components/shell";
-import { SessionProvider } from "@/components/session-provider";
 export const metadata: Metadata = {
   title: { default: "CommunityHub | Explore", template: "CommunityHub | %s" },
   description:
@@ -16,9 +16,8 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <SessionProvider>
-          <Shell>{children}</Shell>
-        </SessionProvider>
+        <Shell>{children}</Shell>
+        <footer className="image-credits-link"><Link href="/image-credits" target="_blank" rel="noopener">Photo credits and licenses</Link></footer>
       </body>
     </html>
   );

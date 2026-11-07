@@ -1,5 +1,7 @@
+import { EventPhoto } from "./event-photo";
 import Link from "next/link";
-import type { Event } from "@/lib/data";
+import { categoryForType, categoryStyle } from "@/lib/categories";
+import { eventDuration, type Event } from "@/lib/data";
 export function Icon({
   name,
   className = "",
@@ -8,6 +10,13 @@ export function Icon({
   className?: string;
 }) {
   const paths: Record<string, string> = {
+    network:
+      "M8 8h8M8 16h8M6 10v4m12-4v4M3 3h6v6H3V3Zm12 0h6v6h-6V3ZM3 15h6v6H3v-6Zm12 0h6v6h-6v-6Z",
+    book: "M12 5C8 2 3 3 3 3v16s5-1 9 2c4-3 9-2 9-2V3s-5-1-9 2Zm0 0v16",
+    ball: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM5 5l14 14M5 19 19 5M3 12h18M12 3v18",
+    palette:
+      "M12 3a9 9 0 0 0 0 18h2a2 2 0 0 0 1-4c-1-1 0-2 1-2h2c5 0 4-12-6-12ZM7 9h.01M10 6h.01M15 6h.01M18 10h.01",
+    heart: "M20 5c-3-3-7-1-8 1-1-2-5-4-8-1-5 5 8 15 8 15S25 10 20 5Z",
     settings:
       "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1 1-3",
     shield: "M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7l-9-4Zm-4 9 3 3 5-6",
@@ -42,17 +51,25 @@ export function Icon({
   );
 }
 export function Category({ event }: { event: Event }) {
+  const category = categoryForType(event.type);
   return (
-    <span className={`tag ${event.type === "event" ? "purple" : ""}`}>
-      <Icon name={event.type === "event" ? "calendar" : "leaf"} />
-      {event.type === "event" ? "Community Event" : "Volunteering"}
+    <span className="tag category-tag" style={categoryStyle(category)}>
+      <Icon name={category.icon} />
+      {category.label}
     </span>
   );
 }
-export function EventCard({ event }: { event: Event }) {
+export function EventCard({
+  event,
+  href = `/events/${event.id}`,
+}: {
+  event: Event;
+  href?: string;
+}) {
+  const duration = eventDuration(event);
   return (
-    <Link href={`/events/${event.id}`} className="event-tile">
-      <img src={`/reference/${event.image}`} alt="" />
+    <Link href={href} className="event-tile">
+      <EventPhoto event={event} decorative />
       <div className="grow">
         <Category event={event} />
         {event.status !== "approved" && (
@@ -66,6 +83,7 @@ export function EventCard({ event }: { event: Event }) {
         <p className="meta">
           <Icon name="clock" />
           {event.date} · {event.time.split(" – ")[0]}
+          {duration ? ` · ${duration}` : ""}
         </p>
         <p className="meta">
           <Icon name="pin" />

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { AdminBadge } from "./admin-badge";
 import { useEffect, useState } from "react";
 import { browserClient } from "@/lib/supabase/browser";
@@ -110,7 +111,9 @@ export function Leaderboard() {
             </div>
           ) : !leaders.length ? (
             <p className="empty">
-              No verified participation yet. Be among the first to get involved.
+              {period === "month" ? "No public verified participation has been recorded this month." : "No public verified participation has been recorded yet."}{" "}
+              Rankings include members who choose to appear publicly, after an organizer verifies attendance. Registering alone does not add points.{" "}
+              <Link href="/">Explore opportunities</Link>
             </p>
           ) : (
             <div className="table-wrap">
@@ -178,7 +181,7 @@ export function Leaderboard() {
             <h2>How points work</h2>
             <p className="muted about">
               Verified volunteering earns 50 points per event. Verified
-              community-event attendance earns 10. An organizer confirms
+              attendance at other community activities earns 10. An organizer confirms
               attendance after the event ends.
             </p>
             <div className="soft-note">

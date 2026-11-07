@@ -1,4 +1,5 @@
 "use client";
+import { categoryForValue } from "@/lib/categories";
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { browserClient } from "@/lib/supabase/browser";
@@ -153,10 +154,8 @@ export function Admin() {
               >
                 <h3>{e.title}</h3>
                 <p className="muted small">
-                  {e.category === "volunteering"
-                    ? "Volunteering"
-                    : "Community Event"}{" "}
-                  · {new Date(e.starts_at).toLocaleString()} · Capacity{" "}
+                  {categoryForValue(e.category).label} ·{" "}
+                  {new Date(e.starts_at).toLocaleString()} · Capacity{" "}
                   {e.capacity}
                 </p>
                 <p className="about preserve-lines">{e.description}</p>

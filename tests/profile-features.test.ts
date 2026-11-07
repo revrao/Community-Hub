@@ -22,7 +22,10 @@ test("account links are role-specific and Profile sections have stable URLs", ()
     accountLinks("organizer").some((l) => l.href === "/admin"),
     false,
   );
-  assert.equal(accountLinks("admin").length, 7);
+  assert.equal(accountLinks("admin").length, 8);
+  assert.ok(accountLinks("admin").some((link) => link.href === "/demo"));
+  assert.ok(!accountLinks(null).some((link) => link.href === "/demo"));
+  assert.ok(!accountLinks("organizer").some((link) => link.href === "/demo"));
   assert.equal(accountLinks("unexpected").length, 5);
   for (const tab of profileTabs) {
     assert.equal(

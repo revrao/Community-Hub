@@ -1,5 +1,8 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { AttendanceVerification } from "./attendance-verification";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { categories, categoryForValue } from "@/lib/categories";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSession } from "./session-provider";
 import { browserClient } from "@/lib/supabase/browser";
@@ -34,6 +37,13 @@ export function Organizer() {
   const [loading, setLoading] = useState(true);
   const [attendeesLoading, setAttendeesLoading] = useState(false);
   const [location, setLocation] = useState<EventLocation | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const baseline = useRef("");
+  const [dirty, setDirty] = useState(false);
+  const confirmDiscard = useUnsavedChanges(dirty);
+  const fingerprint = () => JSON.stringify({fields: formRef.current ? Array.from(new FormData(formRef.current).entries()).filter(([name]) => !name.startsWith("fallback-")).sort(([a],[b]) => a.localeCompare(b)) : [], location});
+  useEffect(() => { baseline.current = fingerprint(); setDirty(false); }, [editing]);
+  useEffect(() => { if (editing !== undefined) setDirty(fingerprint() !== baseline.current); }, [location]);
   const load = useCallback(async () => {
     if (!user) return;
     try {
@@ -102,6 +112,8 @@ export function Organizer() {
     }
   };
   const startEdit = (event: EventRow | null) => {
+    if (editing === event) return;
+    if (!confirmDiscard()) return;
     setEditing(event);
     setSelected(null);
     setError("");
@@ -141,6 +153,8 @@ export function Organizer() {
       )}
       {editing !== undefined && (
         <form
+          ref={formRef}
+          onChange={() => setDirty(fingerprint() !== baseline.current)}
           key={editing?.id ?? "new"}
           className="card card-pad editor event-editor"
           onSubmit={async (e) => {
@@ -181,7 +195,7 @@ export function Organizer() {
                 }),
               "Event submitted for administrator approval. It will be public after approval.",
             );
-            if (ok) setEditing(undefined);
+            if (ok) { setDirty(false); setEditing(undefined); }
           }}
         >
           <h2>{editing ? "Edit Event" : "Create a New Event"}</h2>
@@ -203,19 +217,28 @@ export function Organizer() {
             name="category"
             defaultValue={editing?.category ?? "volunteering"}
           >
-            <option value="volunteering">Volunteering</option>
-            <option value="community_event">Community Event</option>
+            {categories.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
           </select>
           <label className="field-label" htmlFor="description">
             Description
           </label>
           <textarea
             id="description"
+            aria-describedby="description-help"
             name="description"
             required
             maxLength={10000}
             defaultValue={editing?.description}
           />
+          <p id="description-help" className="small muted">
+            Help people prepare: include the exact meeting point, what to bring,
+            accessibility information, and any age, experience or other participation requirements.
+            If accessibility details are not yet confirmed, say so clearly.
+          </p>
           <div className="two-inputs">
             <div>
               <label className="field-label" htmlFor="start">
@@ -282,11 +305,13 @@ export function Organizer() {
             }
             onChange={setLocation}
           />
+          {dirty && <p className="small muted" role="status">Unsaved changes</p>}
+          {editing?.status === "approved" && <p className="soft-note">Submitting these changes sends this approved event back for administrator approval. It will be hidden from public discovery until approved again; existing registrations are retained.</p>}
           <div className="row wrap">
             <button
               type="button"
               className="btn ghost"
-              onClick={() => setEditing(undefined)}
+              onClick={() => { if (confirmDiscard()) { setDirty(false); setEditing(undefined); } }}
             >
               Cancel
             </button>
@@ -399,55 +424,16 @@ export function Organizer() {
                   </p>
                 </div>
                 {r.status === "registered" && !verified.includes(r.user_id) && (
-                  <form
-                    className="row wrap"
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      const minutes = Number(
-                        new FormData(e.currentTarget).get("minutes") ?? 0,
-                      );
-                      const ok = await action(
-                        () =>
-                          browserClient().rpc("verify_attendance", {
-                            p_event_id: selected.id,
-                            p_user_id: r.user_id,
-                            p_volunteer_minutes: minutes,
-                          }),
-                        "Attendance verified. Participation points awarded.",
-                      );
+                  <AttendanceVerification key={`${selected.id}-${r.user_id}`} name={r.display_name}
+                    volunteer={selected.category === "volunteering"}
+                    maximum={Math.floor((Date.parse(selected.ends_at)-Date.parse(selected.starts_at))/60000)}
+                    points={selected.category === "volunteering" ? 50 : 10} busy={busy}
+                    disabled={r.user_id === user?.id || selected.status !== "approved" || new Date(selected.ends_at) > new Date()}
+                    onConfirm={async minutes => {
+                      const ok = await action(() => browserClient().rpc("verify_attendance", {p_event_id:selected.id,p_user_id:r.user_id,p_volunteer_minutes:minutes}), "Attendance verified. Participation points awarded.");
                       if (ok) await loadAttendees(selected);
-                    }}
-                  >
-                    {selected.category === "volunteering" && (
-                      <label className="small">
-                        Volunteer minutes
-                        <input
-                          className="minutes-input"
-                          name="minutes"
-                          type="number"
-                          min={0}
-                          max={Math.floor(
-                            (Date.parse(selected.ends_at) -
-                              Date.parse(selected.starts_at)) /
-                              60000,
-                          )}
-                          defaultValue={0}
-                          required
-                        />
-                      </label>
-                    )}
-                    <button
-                      className="btn outline"
-                      disabled={
-                        busy ||
-                        r.user_id === user?.id ||
-                        selected.status !== "approved" ||
-                        new Date(selected.ends_at) > new Date()
-                      }
-                    >
-                      Verify Attendance
-                    </button>
-                  </form>
+                      return ok;
+                    }} />
                 )}
               </div>
             ))

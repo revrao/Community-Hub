@@ -4,7 +4,25 @@ import { usePathname } from "next/navigation";
 import { Icon } from "./ui";
 import { HeaderSearch } from "./header-search";
 import { AccountMenu } from "./account-menu";
+import { SessionProvider } from "./session-provider";
 export function Shell({ children }: { children: React.ReactNode }) {
+  const path = usePathname();
+  if (path === "/demo" || path.startsWith("/demo/"))
+    return (
+      <>
+        <a className="skip" href="#main">
+          Skip to content
+        </a>
+        <main id="main">{children}</main>
+      </>
+    );
+  return (
+    <SessionProvider>
+      <ProductionShell>{children}</ProductionShell>
+    </SessionProvider>
+  );
+}
+function ProductionShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const links = [
     ["/", "Explore", "map"],

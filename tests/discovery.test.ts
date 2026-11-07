@@ -88,7 +88,7 @@ test("shared discovery collection applies search, category, date and distance co
   );
   assert.equal(
     filterEvents(events, "", ["volunteer"], "any", "5", null, now).length,
-    0,
+    1, // A pending location is explained by the UI rather than silently hiding events.
   );
 });
 test("pending, cancelled and completed events cannot appear in discovery", () => {

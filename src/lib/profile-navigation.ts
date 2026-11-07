@@ -19,7 +19,7 @@ export function profileHref(tab: ProfileTab) {
 export function parseProfileTab(value: string | null | undefined): ProfileTab {
   return profileTabs.find((tab) => tabKeys[tab] === value) ?? "Overview";
 }
-export function accountLinks(role: string | null) {
+export function accountLinks(role: string | null, demo = false) {
   return [
     ...profileTabs.map((tab, i) => ({
       label: [
@@ -29,14 +29,17 @@ export function accountLinks(role: string | null) {
         "Saved Events",
         "Settings",
       ][i],
-      href: profileHref(tab),
+      href: `${demo ? "/demo" : ""}${profileHref(tab)}`,
       icon: ["user", "calendar", "clock", "bookmark", "settings"][i],
     })),
     ...(role === "organizer" || role === "admin"
-      ? [{ label: "Organizer Dashboard", href: "/organizer", icon: "calendar" }]
+      ? [{ label: "Organizer Dashboard", href: demo ? "/demo/organizer" : "/organizer", icon: "calendar" }]
       : []),
     ...(role === "admin"
-      ? [{ label: "Admin Dashboard", href: "/admin", icon: "shield" }]
+      ? [
+          ...(!demo ? [{ label: "Admin Dashboard", href: "/admin", icon: "shield" }] : []),
+          { label: demo ? "Exit Demo Mode" : "Demo Mode", href: demo ? "/" : "/demo", icon: "map" },
+        ]
       : []),
   ];
 }

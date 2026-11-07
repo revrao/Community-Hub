@@ -5,16 +5,26 @@ import { useRouter } from "next/navigation";
 import { type Event, type Coordinates, filterEvents } from "@/lib/data";
 import { Category, EventCard, Icon } from "./ui";
 import { EventMap } from "./event-map";
+import { locateOnce } from "@/lib/browser-location";
+import { categoryStyle, categories, type EventType } from "@/lib/categories";
+import { dateFilters, distanceFilters } from "@/lib/discovery-dates";
 export function Explore({
   events,
   error,
   initialQuery = "",
+  basePath = "",
+  now,
+  optInMap = false,
 }: {
   events: Event[];
   error: string;
   initialQuery?: string;
+  basePath?: "" | "/demo";
+  now?: string;
+  optInMap?: boolean;
 }) {
   const router = useRouter();
+  const [mapLoaded, setMapLoaded] = useState(!optInMap);
   const [query, setQuery] = useState(initialQuery);
   useEffect(() => {
     setQuery(initialQuery);
@@ -34,7 +44,7 @@ export function Explore({
     else url.searchParams.delete("q");
     window.history.replaceState(null, "", url.pathname + url.search);
   };
-  const [types, setTypes] = useState(["volunteer", "event"]);
+  const [types, setTypes] = useState<EventType[]>([]);
   const [date, setDate] = useState("any");
   const [distance, setDistance] = useState("any");
   const [view, setView] = useState("map");
@@ -42,13 +52,22 @@ export function Explore({
   const [origin, setOrigin] = useState<Coordinates | null>(null);
   const [locationMessage, setLocationMessage] = useState("");
   const list = useMemo(
-    () => filterEvents(events, query, types, date, distance, origin),
-    [events, query, types, date, distance, origin],
+    () =>
+      filterEvents(
+        events,
+        query,
+        types,
+        date,
+        distance,
+        origin,
+        now ? new Date(now) : undefined,
+      ),
+    [events, query, types, date, distance, origin, now],
   );
   const event = list.find((e) => e.id === selected);
   const reset = () => {
     changeQuery("");
-    setTypes(["volunteer", "event"]);
+    setTypes([]);
     setDate("any");
     setDistance("any");
     setOrigin(null);
@@ -56,29 +75,17 @@ export function Explore({
     setSelected(null);
   };
   const locate = () => {
-    if (!navigator.geolocation) {
-      setLocationMessage(
-        "Location is unavailable. Pan the map and use Search this area.",
-      );
-      return;
-    }
     setLocationMessage("Finding your location…");
-    navigator.geolocation.getCurrentPosition(
-      (p) => {
-        setOrigin({
-          latitude: p.coords.latitude,
-          longitude: p.coords.longitude,
-        });
-        setDistance("10");
+    locateOnce(
+      navigator.geolocation,
+      (point) => {
+        setOrigin(point);
+        setDistance((current) => (current === "any" ? "10" : current));
         setLocationMessage(
           "Showing events near your current location. Your position is not saved.",
         );
       },
-      () =>
-        setLocationMessage(
-          "Location access was unavailable. Pan the map and use Search this area.",
-        ),
-      { timeout: 10000, maximumAge: 60000 },
+      setLocationMessage,
     );
   };
   return (
@@ -103,26 +110,41 @@ export function Explore({
         </div>
         <h3>Categories</h3>
         <div className="categories">
-          {[
-            ["volunteer", "Volunteering", "leaf"],
-            ["event", "Community Events", "calendar"],
-          ].map(([type, label, icon]) => (
+          {categories.map((category) => (
             <button
-              key={type}
-              aria-pressed={types.includes(type)}
-              className={`category-btn ${type === "event" ? "purple" : ""} ${types.includes(type) ? "selected" : ""}`}
+              key={category.type}
+              style={categoryStyle(category)}
+              aria-pressed={types.includes(category.type)}
+              className={`category-btn ${category.tone === "green" ? "" : category.tone} ${types.includes(category.type) ? "selected" : ""}`}
               onClick={() =>
-                setTypes((a) =>
-                  a.includes(type) ? a.filter((x) => x !== type) : [...a, type],
+                setTypes((current) =>
+                  current.includes(category.type)
+                    ? current.filter((t) => t !== category.type)
+                    : [...current, category.type],
                 )
               }
             >
-              <Icon name={icon} />
-              {label}
-              <span>{events.filter((e) => e.type === type).length}</span>
+              <Icon name={category.icon} />
+              <span className="category-label">{category.label}</span>
+              <span className="category-count">
+                {
+                  events.filter(
+                    (e) =>
+                      e.type === category.type &&
+                      e.status === "approved" &&
+                      Date.parse(e.endsAt) >
+                        (now ? Date.parse(now) : Date.now()),
+                  ).length
+                }
+              </span>
             </button>
           ))}
         </div>
+        <p className="small muted">
+          {types.length
+            ? "Showing selected categories."
+            : "All categories. Select one or more to narrow results."}
+        </p>
         <div className="filter-controls">
           <h3>Filters</h3>
           <label className="field-label" htmlFor="date">
@@ -133,9 +155,11 @@ export function Explore({
             value={date}
             onChange={(e) => setDate(e.target.value)}
           >
-            <option value="any">Any date</option>
-            <option value="week">Next 7 days</option>
-            <option value="month">This month</option>
+            {dateFilters.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
           </select>
           <label className="field-label" htmlFor="distance">
             Distance
@@ -146,14 +170,11 @@ export function Explore({
             onChange={(e) => setDistance(e.target.value)}
           >
             <option value="any">Any distance</option>
-            {origin && (
-              <>
-                <option value="1">Within 1 mile</option>
-                <option value="5">Within 5 miles</option>
-                <option value="10">Within 10 miles</option>
-                <option value="25">Within 25 miles</option>
-              </>
-            )}
+            {distanceFilters.map((miles) => (
+              <option key={miles} value={miles}>
+                Within {miles} {miles === "1" ? "mile" : "miles"}
+              </option>
+            ))}
           </select>
           <button className="btn outline" onClick={locate}>
             <Icon name="pin" />
@@ -163,6 +184,13 @@ export function Explore({
             Reset filters
           </button>
         </div>
+        {distance !== "any" && !origin && (
+          <p className="soft-note small" role="status">
+            Choose Use my location, or click the map to choose a reference
+            point, to apply this distance filter. Showing matching opportunities
+            without a distance limit until then.
+          </p>
+        )}
         <p className="small muted" role="status">
           {locationMessage ||
             "Choose a map area or use your location to find nearby opportunities."}
@@ -182,18 +210,38 @@ export function Explore({
         </div>
       </aside>
       <section className="map-pane" aria-label="Local opportunities map">
-        <EventMap
-          events={list}
-          origin={origin}
-          onSelect={setSelected}
-          onArea={(area) => {
-            setOrigin(area);
-            setDistance("10");
-            setLocationMessage(
-              "Showing events within 10 miles of the map center.",
-            );
-          }}
-        />
+        {mapLoaded ? (
+          <EventMap
+            events={list}
+            origin={origin}
+            onSelect={setSelected}
+            onPick={(area) => {
+              setOrigin(area);
+              setLocationMessage(
+                "Distance is measured from your selected map point. Your position is not saved.",
+              );
+            }}
+            onArea={(area) => {
+              setOrigin(area);
+              setDistance((current) => (current === "any" ? "10" : current));
+              setLocationMessage(
+                "Showing events near the selected map center.",
+              );
+            }}
+          />
+        ) : (
+          <div className="demo-map-start">
+            <Icon name="map" />
+            <h2>Explore Los Angeles</h2>
+            <p>{list.length} fictional activities across the city.</p>
+            <button className="btn" onClick={() => setMapLoaded(true)}>
+              Load interactive map
+            </button>
+            <p className="small muted">
+              Uses one standard Mapbox map load. No location-search services.
+            </p>
+          </div>
+        )}
         {event && (
           <div className="map-popover">
             <div className="row between">
@@ -210,24 +258,33 @@ export function Explore({
             <p className="muted small">
               {event.date} · {event.place}
             </p>
-            <Link className="btn" href={`/events/${event.id}`}>
+            <Link className="btn" href={`${basePath}/events/${event.id}`}>
               View Details <Icon name="arrow" />
             </Link>
           </div>
         )}
-        <div className="map-badge">
-          <span className="dot" />
-          Volunteering <span className="dot purple" />
-          Community events
-        </div>
+        <details className="category-legend" open>
+          <summary>Map legend</summary>
+          <ul>
+            {categories.map((category) => (
+              <li key={category.value} style={categoryStyle(category)} title={category.label}>
+                <span className="legend-dot" aria-hidden="true" />
+                <span>{category.shortLabel}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
       </section>
       <aside className="results-pane">
         <div className="row between">
-          <h2>Nearby Opportunities</h2>
+          <h2>{origin ? "Nearby Opportunities" : "Upcoming Opportunities"}</h2>
           <span className="small muted" aria-live="polite">
             {list.length} {list.length === 1 ? "result" : "results"}
           </span>
         </div>
+        <p className="small muted" aria-live="polite">
+          {origin ? "Location-based browsing · Sorted by nearest" : "Sorted by soonest · No reference location selected"}
+        </p>
         {error ? (
           <div className="error-note" role="alert">
             <p>{error}</p>
@@ -236,17 +293,28 @@ export function Explore({
             </button>
           </div>
         ) : (
-          list.map((e) => <EventCard key={e.id} event={e} />)
+          list.map((e) => (
+            <EventCard
+              key={e.id}
+              event={e}
+              href={`${basePath}/events/${e.id}`}
+            />
+          ))
         )}
         {!error && !list.length && (
           <div className="empty">
             <p>
               {events.length
                 ? query.trim()
-                  ? `No events match “${query.trim()}”. Try a title, organizer, category, or location.`
-                  : "No opportunities match these filters."
-                : "No approved upcoming events yet."}
+                  ? `No upcoming opportunities match “${query.trim()}” with your current filters. Try another title, organizer, category, or location, or reset your filters.`
+                  : "No upcoming opportunities match these filters. Try a wider date range or distance, or reset your filters."
+                : "No public upcoming opportunities are available yet. Events appear here after administrator approval. Check back soon or explore how to host an activity."}
             </p>
+            {!events.length && (
+              <Link className="backlink" href={basePath ? "/demo/organizer" : "/profile?tab=settings"}>
+                {basePath ? "Explore demo organizer tools" : "View community hosting options"}
+              </Link>
+            )}
             {events.length > 0 && (
               <button className="btn outline" onClick={reset}>
                 Reset filters
@@ -256,7 +324,9 @@ export function Explore({
         )}
         <div className="soft-note">
           Want to share an opportunity?{" "}
-          <Link href="/organizer">Post an event</Link>
+          <Link href={`${basePath}/organizer`}>
+            {basePath ? "Demo Organizer" : "Post an event"}
+          </Link>
         </div>
       </aside>
     </div>

@@ -1,10 +1,19 @@
+import { categoryImages } from "./event-images.ts";
+import {
+  categoryForValue,
+  categoryForType,
+  type CategoryId,
+  type EventType,
+} from "./categories.ts";
+import { matchesDate } from "./discovery-dates.ts";
 export type EventRow = {
   id: string;
   organizer_id: string;
   organizer_name?: string | null;
+  image_url?: string | null;
   title: string;
   description: string;
-  category: "volunteering" | "community_event";
+  category: CategoryId;
   starts_at: string;
   ends_at: string;
   timezone: string;
@@ -18,7 +27,7 @@ export type EventRow = {
 export type Event = {
   id: string;
   title: string;
-  type: "volunteer" | "event";
+  type: EventType;
   date: string;
   time: string;
   place: string;
@@ -43,7 +52,7 @@ export function eventFromRow(value: unknown): Event {
   return {
     id: row.id,
     title: row.title,
-    type: row.category === "volunteering" ? "volunteer" : "event",
+    type: categoryForValue(row.category).type,
     date: new Intl.DateTimeFormat("en-US", {
       ...zone,
       weekday: "short",
@@ -66,7 +75,7 @@ export function eventFromRow(value: unknown): Event {
       }).format(new Date(row.ends_at)),
     place: row.location_name,
     address: row.address,
-    image: row.category === "volunteering" ? "cleanup.webp" : "festival.webp",
+    image: row.image_url?.trim() || categoryImages[categoryForValue(row.category).type].src,
     capacity: row.capacity,
     points: row.category === "volunteering" ? 50 : 10,
     description: row.description,
@@ -107,29 +116,26 @@ export function filterEvents(
       distance: origin ? milesBetween(origin, e) : undefined,
     }))
     .filter((e) => {
-      const start = new Date(e.startsAt);
-      const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-      const weekEnd = new Date(now);
-      weekEnd.setDate(now.getDate() + 7);
       return (
         e.status === "approved" &&
         new Date(e.endsAt) > now &&
-        types.includes(e.type) &&
+        (!types.length || types.includes(e.type)) &&
         [
           e.title,
           e.place,
           e.description,
           e.address,
           e.organizer,
-          e.type === "volunteer"
-            ? "volunteering volunteer"
-            : "community events community_event",
+          categoryForType(e.type).label,
+          categoryForType(e.type).value,
+          e.type,
         ]
           .join(" ")
           .toLowerCase()
           .includes(query.trim().toLowerCase()) &&
-        (date === "any" || start < (date === "week" ? weekEnd : monthEnd)) &&
+        matchesDate(e, date, now) &&
         (distance === "any" ||
+          !origin ||
           (e.distance !== undefined && e.distance <= Number(distance)))
       );
     })
@@ -138,4 +144,13 @@ export function filterEvents(
         ? (a.distance ?? 0) - (b.distance ?? 0)
         : Date.parse(a.startsAt) - Date.parse(b.startsAt),
     );
+}
+
+// Timestamp subtraction handles overnight events and daylight-saving transitions.
+export function eventDuration(event: Pick<Event, "startsAt" | "endsAt">): string | null {
+  const milliseconds = Date.parse(event.endsAt) - Date.parse(event.startsAt);
+  if (!Number.isFinite(milliseconds) || milliseconds < 60000) return null;
+  const minutes = Math.round(milliseconds / 60000);
+  const hours = Math.floor(minutes / 60), remainder = minutes % 60;
+  return hours ? `${hours} hr${remainder ? ` ${remainder} min` : ""}` : `${minutes} min`;
 }

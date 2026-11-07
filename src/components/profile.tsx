@@ -1,4 +1,5 @@
 "use client";
+import { AddToCalendar } from "./add-to-calendar";
 import { AdminBadge } from "./admin-badge";
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
@@ -317,7 +318,7 @@ export function Profile({
           <section className="card card-pad">
             <h2>My Upcoming Events</h2>
             {upcoming.map((e) => (
-              <EventCard key={e.id} event={e} />
+              <div key={e.id}><EventCard event={e} />{e.status === "approved" && <AddToCalendar event={e} />}</div>
             ))}
             {!activityLoading && !error && !upcoming.length && (
               <p className="empty">
@@ -334,6 +335,7 @@ export function Profile({
             (e) => (
               <div key={e.id}>
                 <EventCard event={e} />
+                {tab === "Upcoming" && e.status === "approved" && <AddToCalendar event={e} />}
                 {tab === "Past Activity" && (
                   <p
                     className={verified.includes(e.id) ? "tag" : "small muted"}
@@ -349,7 +351,14 @@ export function Profile({
           {!activityLoading &&
             !error &&
             !(tab === "Saved" ? saved : tab === "Upcoming" ? upcoming : past)
-              .length && <p className="empty">No events here yet.</p>}
+              .length && <p className="empty">
+                {tab === "Saved"
+                  ? "No saved opportunities yet. Use Save on an event’s details to keep it here."
+                  : tab === "Past Activity"
+                    ? "No past registrations yet. Registered events appear here after they end. Points and volunteer hours are added after organizer verification."
+                    : "No upcoming registrations yet. Register for an opportunity to see it here."}{" "}
+                <Link href="/">Explore opportunities</Link>
+              </p>}
         </section>
       ) : (
         <section className="card card-pad">

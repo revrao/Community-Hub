@@ -20,3 +20,8 @@ Read `PROJECT_BRIEF.md` before making implementation decisions. Use the existing
 - In-scope: login/signup, interests/profile, map and listing discovery/filtering, event detail, RSVP/cancel, user upcoming/past events, organizer create/manage events and verify attendance, basic points/leaderboard, admin event approvals and moderation.
 - Out of scope for first pilot: AI recommendations, private messaging, payments, local-service marketplace, advanced reward marketplace, elaborate badges and reviews, email campaigns.
 - Work in short phases: 1. repository audit/planning and foundation; 2. database/auth; 3. discovery/map/listing creation; 4. RSVP and profile; 5. attendance/points and admin; 6. tests/deploy.
+
+## Photography provenance — mandatory
+- No AI-generated or generatively modified photography, including synthetic people, objects, backgrounds or scenery. Do not use image-generation services for photographic assets. Ordinary crop/resize/compression is allowed.
+- Follow docs/IMAGE_POLICY.md. Stock/default photographs require credible capture and non-generative provenance, a pinned image-registry record, and explicit human approval before activation. Visual plausibility, EXIF, stock-site membership and AI detectors alone do not prove authenticity.
+- Reject uncertain origins and use the existing non-photographic category placeholders. Never auto-approve photos or bypass npm run check:images. User/Google avatars are unverified user content, not approved stock; preserve their data and disclose this limitation.

@@ -372,4 +372,21 @@ await db.exec("reset role;set role anon;select set_config('request.jwt.claim.sub
 assert.equal((await db.query(`select * from public.leaderboard_administrators(ARRAY['${member}']::uuid[])`)).rows.length,0);
 await asUser(admin, `select public.set_administrator('${member}',false)`);
 console.log('Admin management passed: anonymous/member denial, last-admin protection, promotion, organizer restoration, self-removal/revocation, audit logs, private directory and denied direct writes.');
+for (const category of ['volunteering','community_event','networking','education','sports','arts','wellness']) {
+ const saved = await asUser(organizer, `select public.save_event(null,'Expanded category','A future public activity','${category}',now()+interval '7 days',now()+interval '7 days 2 hours','America/Los_Angeles','Public Park','Park Avenue',34,-118,20) as id`);
+ const id=saved.rows[0].id;
+ assert.equal((await asUser(organizer,`select category from public.events where id='${id}'`)).rows[0].category,category);
+ await asUser(organizer,`select public.save_event('${id}','Edited category','A future public activity','${category}',now()+interval '7 days',now()+interval '7 days 2 hours','America/Los_Angeles','Public Park','Park Avenue',34,-118,20)`);
+ await denied(member,`select public.save_event(null,'Unauthorized','A future public activity','${category}',now()+interval '7 days',now()+interval '7 days 2 hours','UTC','Public Park','Park Avenue',34,-118,20)`);
+ await asUser(admin,`select public.review_event('${id}',true,'Category test approval')`);
+ await asUser(member,`select public.register_for_event('${id}')`);
+ await db.exec(`reset role;update public.events set starts_at=now()-interval '3 hours',ends_at=now()-interval '1 hour' where id='${id}'`);
+ await asUser(organizer,`select public.verify_attendance('${id}','${member}',120)`);
+ const attendanceRecord=(await asUser(organizer,`select id,volunteer_minutes from public.attendance where event_id='${id}' and user_id='${member}'`)).rows[0];
+ assert.equal(attendanceRecord.volunteer_minutes,category==='volunteering'?120:0);
+ assert.equal((await asUser(member,`select points from public.point_transactions where attendance_id='${attendanceRecord.id}'`)).rows[0].points,category==='volunteering'?50:10);
+
+}
+await denied(organizer, `select public.save_event(null,'Invalid category','A future public activity','arbitrary',now()+interval '7 days',now()+interval '7 days 2 hours','UTC','Public Park','Park Avenue',34,-118,20)`);
+console.log('Expanded categories passed: all seven values create/edit through existing RPCs; unauthorized users and arbitrary values are denied.');
 await db.close();

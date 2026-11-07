@@ -1,4 +1,6 @@
 "use client";
+import { AddToCalendar } from "./add-to-calendar";
+import { EventPhoto } from "./event-photo";
 import Link from "next/link";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -129,7 +131,7 @@ export function EventDetail({ event: e }: { event: Event }) {
         <div className="stack">
           <section className="card card-pad">
             <div className="event-hero">
-              <img src={`/reference/${e.image}`} alt={e.type === "volunteer" ? "Stock photograph of volunteers collecting litter" : "Stock photograph of a community gathering in a park"} />
+              <EventPhoto event={e} />
               <div>
                 <Category event={e} />
                 <h1>{e.title}</h1>
@@ -260,6 +262,7 @@ export function EventDetail({ event: e }: { event: Event }) {
                   </p>
                 )}
 
+                {stateReady && registered && e.status === "approved" && !actions.ended && <AddToCalendar event={e} />}
                 {error && (
                   <p className="error-note" role="alert">
                     {error}
