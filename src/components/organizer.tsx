@@ -130,6 +130,7 @@ export function Organizer() {
             latitude: event.latitude,
             longitude: event.longitude,
             address: event.address,
+            zip: event.location_zip,
           }
         : null,
     );
@@ -191,7 +192,7 @@ export function Organizer() {
             }
             const ok = await action(
               () =>
-                browserClient().rpc("save_event_with_details", {
+                browserClient().rpc("save_event_with_location", {
                   p_event_id: editing?.id ?? null,
                   p_title: String(f.get("title")),
                   p_description: String(f.get("description")),
@@ -201,6 +202,7 @@ export function Organizer() {
                   p_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
                   p_location_name: String(f.get("place")).trim() || location.address.slice(0,160),
                   p_address: location.address,
+                  p_location_zip: location.zip ?? null,
                   p_latitude: location.latitude,
                   p_longitude: location.longitude,
                   p_capacity: mode==='view_only'?1:Number(f.get("capacity")),
@@ -329,6 +331,7 @@ export function Organizer() {
               editing
                 ? {
                     address: editing.address,
+                    zip: editing.location_zip,
                     latitude: editing.latitude,
                     longitude: editing.longitude,
                   }

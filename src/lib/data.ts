@@ -25,6 +25,7 @@ export type EventRow = {
   timezone: string;
   location_name: string;
   address: string;
+  location_zip?: string | null;
   latitude: number;
   longitude: number;
   capacity: number;
@@ -38,6 +39,7 @@ export type Event = {
   time: string;
   place: string;
   address: string;
+  locationZip?: string | null;
   image: string;
   capacity: number;
   points: number;
@@ -86,6 +88,7 @@ export function eventFromRow(value: unknown): Event {
       }).format(new Date(row.ends_at)),
     place: row.location_name,
     address: row.address,
+    locationZip: row.location_zip,
     image: row.image_url?.trim() || categoryImages[categoryForValue(row.category).type].src,
     capacity: row.capacity,
     points: row.category === "volunteering" ? 50 : 10,

@@ -256,7 +256,7 @@ export function Explore({
             </div>
             <h3>{event.title}</h3>
             <p className="muted small">
-              {event.date} · {event.place}
+              {event.date} · {event.place}{event.locationZip ? " · Approximate location" : ""}
             </p>
             <Link className="btn" href={`${basePath}/events/${event.id}`}>
               View Details <Icon name="arrow" />

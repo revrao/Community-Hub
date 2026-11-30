@@ -365,14 +365,15 @@ export function EventDetail({ event: e }: { event: Event }) {
               <EventMap events={[e]} />
             </div>
             <h3>{e.place}</h3>
-            <p className="muted small">{e.address}</p>
+            {e.address !== e.place && <p className="muted small">{e.address}</p>}
+            {e.locationZip && <p className="small muted">Approximate location · ZIP {e.locationZip}</p>}
             <a
               className="backlink"
               href={`https://www.google.com/maps/search/?api=1&query=${e.latitude},${e.longitude}`}
               target="_blank"
               rel="noreferrer"
             >
-              Open directions ↗
+              {e.locationZip ? "Open approximate area ↗" : "Open directions ↗"}
             </a>
           </section>
           <section className="card card-pad event-organizer">
