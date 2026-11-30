@@ -534,4 +534,30 @@ for (const table of ["event_listing_permissions", "location_lookup_limits"]) {
 }
 await db.exec("rollback");
 console.log('External listings passed: admin-only attribution and permission log, public visibility, normal-event compatibility, view-only RPC/direct-write denial, registration history protection, withdrawal, demoted-admin denial, and durable lookup quota.');
+// ZIP creation shares the existing role and registration guards.
+const zipListing = (zip, extra = "") =>
+  `select public.save_event_with_location(null,'ZIP event','Local event','education',
+    now()+interval '10 days',now()+interval '10 days 2 hours','UTC','Agawam, MA',
+    'Agawam, MA · ZIP 01001',42.08,-72.62,20,p_location_zip=>'${zip}'${extra}) as id`;
+await denied(member, zipListing("01001"));
+for (const invalid of ["1001", "01X01", "90210"]) {
+  await assert.rejects(() => asUser(organizer, zipListing(invalid)), /Choose a valid five-digit ZIP/);
+}
+const zipEvent = (await asUser(organizer, zipListing("01001"))).rows[0].id;
+assert.deepEqual((await asUser(organizer,
+  `select location_zip,latitude,longitude from public.event_list where id='${zipEvent}'`)).rows[0],
+  { location_zip: "01001", latitude: 42.08, longitude: -72.62 });
+await asUser(admin, `select public.review_event('${zipEvent}',true,'Approved')`);
+await asUser(member, `select public.register_for_event('${zipEvent}')`);
+await asUser(organizer, listing(`'${zipEvent}'`, "", "save_event"));
+assert.equal((await asUser(organizer,
+  `select location_zip from public.event_list where id='${zipEvent}'`)).rows[0].location_zip, null);
+const externalZip = (await asUser(admin, zipListing("01001",
+  ",p_external_organizer=>'Host',p_external_organization=>'Group',p_permission_confirmed=>true"))).rows[0].id;
+await asUser(admin, `select public.review_event('${externalZip}',true,'Approved')`);
+assert.deepEqual((await asUser(member,
+  `select location_zip,registration_mode,organizer_name from public.event_list where id='${externalZip}'`)).rows[0],
+  { location_zip: "01001", registration_mode: "view_only", organizer_name: "Host" });
+await denied(member, `select public.register_for_event('${externalZip}')`);
+console.log("ZIP locations passed: leading zero, adjusted coordinates, legacy edit, permissions and view-only registration.");
 await db.close();

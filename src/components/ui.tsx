@@ -89,7 +89,7 @@ export function EventCard({
         </p>
         <p className="meta">
           <Icon name="pin" />
-          {event.place}
+          {event.place}{event.locationZip ? " · Approximate" : ""}
           {event.distance !== undefined
             ? ` · ${event.distance.toFixed(1)} mi`
             : ""}

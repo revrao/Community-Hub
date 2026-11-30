@@ -19,6 +19,9 @@ export function EventLocationPicker({ initial, onChange }: {
   onChange: (location: EventLocation | null) => void;
 }) {
   const id = useId();
+  const [method, setMethod] = useState<"street" | "zip" | "manual">(initial?.zip ? "zip" : "street");
+  const [zipInput, setZipInput] = useState(initial?.zip ?? "");
+  const [selectedZip, setSelectedZip] = useState(initial?.zip ?? null);
   const [address, setAddress] = useState(initial?.address ?? "");
   const [parts, setParts] = useState<AddressInput>({ street: "", city: "", state: "", zip: "" });
   const [point, setPoint] = useState<Coordinates | null>(initial);
@@ -43,19 +46,29 @@ export function EventLocationPicker({ initial, onChange }: {
     abortLookup();
     setMatches([]);
     setPoint(value);
-    onChange(address.trim() ? { ...value, address: address.trim() } : null);
-    setMessage(address.trim()
-      ? "Pin confirmed for the displayed address."
-      : "Pin placed. Enter its public address, then confirm the pin.");
+    const ready = address.trim() && (method !== "zip" || selectedZip !== null);
+    onChange(ready ? { ...value, address: address.trim(), zip: selectedZip } : null);
+    if (method === "zip") {
+      setMessage(ready
+        ? "ZIP area pin confirmed. The listing will still show an approximate location."
+        : "Find the ZIP area before confirming its pin.");
+    } else {
+      setMessage(ready
+        ? "Pin confirmed for the displayed address."
+        : "Pin placed. Enter its public address, then confirm the pin.");
+    }
   }
 
   function previewMatch(match: EventLocation) {
     setPoint(match);
+    setSelectedZip(match.zip ?? null);
     setAddress(match.address);
     setMatches([]);
     setShowMap(true);
     onChange(null);
-    setMessage("Check the suggested address and approximate pin, then confirm or adjust it.");
+    setMessage(match.zip
+      ? "Confirm or adjust this ZIP area pin. The event will display an approximate location."
+      : "Check the suggested address and approximate pin, then confirm or adjust it.");
   }
 
   async function findLocation() {
@@ -111,8 +124,74 @@ export function EventLocationPicker({ initial, onChange }: {
     }
   }
 
+  async function findZip() {
+    if (request.current) return;
+    const zip = zipInput.trim();
+    if (!/^[0-9]{5}$/.test(zip)) {
+      setMessage("Enter a five-digit US ZIP code, including any leading zero.");
+      return;
+    }
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/locations/zip?zip=${zip}`, { signal: controller.signal });
+      const result = await response.json();
+      if (controller.signal.aborted) return;
+      if (!response.ok) {
+        setMessage(result.error || "ZIP lookup is unavailable. Select a pin manually.");
+        return;
+      }
+      previewMatch(result.location);
+    } catch {
+      if (!controller.signal.aborted) setMessage("ZIP lookup is unavailable. Select a pin manually.");
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        setBusy(false);
+      }
+    }
+  }
+
   return (
     <div className="event-location-picker">
+      <label className="field-label" htmlFor={`${id}-method`}>Location method</label>
+      <select id={`${id}-method`} name="location-method" value={method}
+        onChange={event => {
+          abortLookup();
+          const next = event.target.value as typeof method;
+          setMethod(next);
+          setMatches([]);
+          setSelectedZip(null);
+          setAddress("");
+          setPoint(null);
+          onChange(null);
+          setMessage(next === "zip" ? "Find the ZIP area, then confirm its pin." : "");
+        }}>
+        <option value="street">Find a street address</option>
+        <option value="zip">ZIP code only</option>
+        <option value="manual">Place a pin manually</option>
+      </select>
+      {method === "zip" && (
+        <>
+          <label className="field-label" htmlFor={`${id}-zip-only`}>US ZIP code</label>
+          <input id={`${id}-zip-only`} name="zip-only" inputMode="numeric" maxLength={5}
+            value={zipInput} onChange={event => {
+              abortLookup();
+              setZipInput(event.target.value);
+              setSelectedZip(null);
+              setAddress("");
+              setPoint(null);
+              onChange(null);
+              setMessage("Find the new ZIP area before confirming a pin.");
+            }} />
+          <button type="button" className="btn outline" disabled={busy} onClick={() => void findZip()}>
+            {busy ? "Finding…" : "Find ZIP area"}
+          </button>
+          <p className="small muted">Approximate ZIP coordinates from <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a>.</p>
+        </>
+      )}
+      {method === "street" && <>
       <p className="small muted">Find a US venue by public street address. For locations outside the US, use manual selection.</p>
       {fields.map(({ key, label, maxLength }) => (
         <div key={key}>
@@ -142,6 +221,10 @@ export function EventLocationPicker({ initial, onChange }: {
           ))}
         </div>
       )}
+      </>}
+      {method === "zip" ? (
+        address && <p className="small muted">{address} · Approximate location</p>
+      ) : <>
       <label className="field-label" htmlFor={id}>Public event address</label>
       <input id={id} name="address" required maxLength={300} value={address}
         onChange={event => {
@@ -153,15 +236,16 @@ export function EventLocationPicker({ initial, onChange }: {
         }}
         aria-describedby={`${id}-status`} autoComplete="off"
       />
+      </>}
       {showMap ? (
         <div className="location-map">
           <EventMap events={emptyEvents} origin={point} onPick={choosePoint} />
         </div>
-      ) : (
+      ) : method !== "zip" || selectedZip ? (
         <button type="button" className="btn outline" onClick={() => setShowMap(true)}>
           {point ? "Review pin on map" : "Select pin manually"}
         </button>
-      )}
+      ) : null}
       {showMap && point && (
         <button type="button" className="btn outline" disabled={!address.trim() || busy}
           onClick={() => choosePoint(point)}>Confirm current pin</button>

@@ -162,8 +162,9 @@ export function EventMap({
       element.style.backgroundColor = category.color;
       element.setAttribute(
         "aria-label",
-        `${selectRef.current ? "Preview" : "Location of"} ${event.title}`,
+        `${selectRef.current ? "Preview" : "Location of"} ${event.title}${event.locationZip ? " (approximate location)" : ""}`,
       );
+      if (event.locationZip) element.title = "Approximate location";
       element.setAttribute("role", selectRef.current ? "button" : "img");
       if (selectRef.current) {
         element.setAttribute("type", "button");
