@@ -104,6 +104,7 @@ export function Admin() {
           {message}
         </p>
       )}
+      <p><Link className="btn outline" href="/organizer">Create or manage external listings</Link></p>
       <div className="tabs">
         {[
           "Event Approvals",
@@ -155,9 +156,11 @@ export function Admin() {
                 <h3>{e.title}</h3>
                 <p className="muted small">
                   {categoryForValue(e.category).label} ·{" "}
-                  {new Date(e.starts_at).toLocaleString()} · Capacity{" "}
-                  {e.capacity}
+                  {new Date(e.starts_at).toLocaleString()}
+                  {e.registration_mode !== "view_only" && ` · Capacity ${e.capacity}`}
                 </p>
+                {e.external_organizer&&<p className="small muted">External organizer: {e.external_organizer} · {e.external_organization} · Listed by CommunityHub</p>}
+                {e.registration_mode==='view_only'&&<p className="small muted">View only · no CommunityHub registration</p>}
                 <p className="about preserve-lines">{e.description}</p>
                 <p className="muted small">
                   {e.location_name} · {e.address} · {e.latitude}, {e.longitude}

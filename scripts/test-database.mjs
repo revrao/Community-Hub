@@ -19,7 +19,52 @@ const migrations = (await readdir("supabase/migrations"))
   .filter((f) => f.endsWith(".sql"))
   .sort();
 for (const file of migrations) {
-  await db.exec(await readFile("supabase/migrations/" + file, "utf8"));
+  const sql = await readFile("supabase/migrations/" + file, "utf8");
+  if (file === "202611300008_external_event_listings.sql") {
+    const legacyUser = "00000000-0000-4000-8000-000000000088";
+    const legacyEvent = "00000000-0000-4000-8000-000000000089";
+    await db.exec(`
+      insert into auth.users(id) values('${legacyUser}');
+      insert into public.user_roles(user_id,role) values('${legacyUser}','organizer');
+      insert into public.events(id,organizer_id,title,description,category,starts_at,ends_at,location_name,address,latitude,longitude,capacity,status)
+      values('${legacyEvent}','${legacyUser}','Pre-migration listing','Existing data','volunteering',now()+interval '1 day',now()+interval '2 days','Original venue','Original address',34,-118,42,'approved');
+      insert into public.registrations(event_id,user_id) values('${legacyEvent}','${legacyUser}');
+    `);
+    const readLegacy = async () => (await db.query(`
+      select to_jsonb(u) as account, to_jsonb(p) as profile, to_jsonb(ur) as role,
+        to_jsonb(r) as registration, to_jsonb(e) as event,
+        'public.save_event(uuid,text,text,text,timestamptz,timestamptz,text,text,text,double precision,double precision,integer)'::regprocedure::oid as legacy_rpc
+      from public.registrations r
+      join public.events e on e.id=r.event_id
+      join auth.users u on u.id=r.user_id
+      join public.profiles p on p.id=u.id
+      join public.user_roles ur on ur.user_id=u.id
+      where e.id='${legacyEvent}'
+    `)).rows[0];
+    const before = await readLegacy();
+    await db.exec(sql);
+    const after = await readLegacy();
+    assert.deepEqual(after, {
+      ...before,
+      event: {
+        ...before.event,
+        registration_mode: "communityhub",
+        external_organizer: null, external_organization: null,
+        external_website: null, external_contact: null,
+      },
+    });
+    await assert.rejects(() => db.exec(sql), { code: "42701" });
+    await db.exec("rollback");
+    assert.deepEqual(await readLegacy(), after);
+    await db.exec(`
+      delete from public.registrations where event_id='${legacyEvent}';
+      delete from public.events where id='${legacyEvent}';
+      delete from auth.users where id='${legacyUser}';
+    `);
+    console.log("Existing accounts, roles, profiles, events and registrations preserved; repeat application rolls back.");
+  } else {
+    await db.exec(sql);
+  }
   console.log("Migration passed:", file);
 }
 const member = "00000000-0000-4000-8000-000000000001",
@@ -389,4 +434,104 @@ for (const category of ['volunteering','community_event','networking','education
 }
 await denied(organizer, `select public.save_event(null,'Invalid category','A future public activity','arbitrary',now()+interval '7 days',now()+interval '7 days 2 hours','UTC','Public Park','Park Avenue',34,-118,20)`);
 console.log('Expanded categories passed: all seven values create/edit through existing RPCs; unauthorized users and arbitrary values are denied.');
+// External listing and registration-mode regression/security checks; isolated PGlite only.
+const listing = (id='null', extra='', rpc='save_event_with_details') => `select public.${rpc}(${id},'External test','Permissioned public listing','education',now()+interval '8 days',now()+interval '8 days 2 hours','America/Los_Angeles','Public Library','123 Public Street',34,-118,20${extra}) as id`;
+await denied(member, listing());
+await denied(organizer,listing('null',",p_external_organizer=>'Host',p_external_organization=>'Group',p_permission_confirmed=>true"));
+await denied(admin,listing('null',",p_external_organizer=>'Host',p_external_organization=>'Group'"));
+await denied(admin,listing('null',",p_external_organizer=>'Host',p_external_organization=>'Group',p_permission_confirmed=>null"));
+await denied(admin,listing('null',",p_external_organizer=>'Host',p_external_organization=>'Group',p_permission_confirmed=>true,p_external_website=>'javascript:alert(1)'"));
+const external=(await asUser(admin,listing('null',",p_external_organizer=>'Actual Host',p_external_organization=>'Neighborhood Group',p_permission_confirmed=>true,p_external_website=>'https://example.org/event',p_external_contact=>'Public office'"))).rows[0].id;
+assert.equal((await asUser(admin,`select registration_mode from public.events where id='${external}'`)).rows[0].registration_mode,'view_only');
+await db.exec('reset role;set role anon;'+"select set_config('request.jwt.claim.sub','',false)");
+assert.equal((await db.query(`select * from public.event_list where id='${external}'`)).rows.length,0);
+await assert.rejects(() => db.query(`select public.event_availability('${external}')`), /Event unavailable/);
+await denied(member, `select public.event_availability('${external}')`);
+await assert.rejects(() => asUser(member, `select * from public.event_registrants('${external}')`), /You cannot view these registrations/);
+await db.exec("reset role; set role anon; select set_config('request.jwt.claim.sub','',false)");
+await assert.rejects(()=>db.query(`select public.withdraw_external_event('${external}')`));
+await assert.rejects(()=>db.query(`select public.consume_location_lookup()`));
+await asUser(admin,`select public.review_event('${external}',true,'Test approval')`);
+await db.exec('reset role;set role anon;'+"select set_config('request.jwt.claim.sub','',false)");
+const publicListing=(await db.query(`select * from public.event_list where id='${external}'`)).rows[0];
+assert.equal(publicListing.organizer_name,'Actual Host');assert.equal(publicListing.external_organization,'Neighborhood Group');
+assert.equal(publicListing.external_website,'https://example.org/event');assert.ok(!('confirmed_by' in publicListing));assert.ok(!('permission_confirmed' in publicListing));
+assert.equal((await db.query(`select public.event_availability('${external}') as spots`)).rows[0].spots,null);
+await denied(member,`select public.register_for_event('${external}')`);
+await denied(member,`insert into public.registrations(event_id,user_id) values('${external}','${member}')`);
+await denied(organizer,listing(`'${external}'`));
+await denied(admin,listing(`'${external}'`, "", "save_event"));
+await denied(organizer,`select public.withdraw_external_event('${external}')`);
+await denied(organizer,`select public.cancel_event('${external}')`);
+await denied(member,`select * from communityhub_private.event_listing_permissions`);
+await denied(admin,`select * from communityhub_private.event_listing_permissions`);
+await db.exec('reset role');
+assert.equal((await db.query(`select count(*)::int as n from communityhub_private.event_listing_permissions where event_id='${external}'`)).rows[0].n,1);
+assert.equal((await db.query(`select count(*)::int as n from public.registrations where event_id='${external}'`)).rows[0].n,0);
+await asUser(admin,`select public.set_administrator('${member}',true)`);
+await asUser(member,listing(`'${external}'`,",p_external_organizer=>'Another Admin Edit',p_external_organization=>'Neighborhood Group',p_permission_confirmed=>true"));
+assert.equal((await asUser(member,`select organizer_id from public.events where id='${external}'`)).rows[0].organizer_id,admin);
+await asUser(admin,`select public.set_administrator('${member}',false)`);
+await denied(admin,`select public.verify_attendance('${external}','${member}',0)`);
+await asUser(admin,listing(`'${external}'`,",p_external_organizer=>'Updated Host',p_external_organization=>'Neighborhood Group',p_permission_confirmed=>true"));
+assert.equal((await asUser(admin,`select status from public.events where id='${external}'`)).rows[0].status,'pending');
+await asUser(admin,`select public.withdraw_external_event('${external}')`);
+assert.equal((await asUser(admin,`select status from public.events where id='${external}'`)).rows[0].status,'cancelled');
+// Existing positional clients still create normal events and registration/cancellation still works.
+const normal=(await asUser(organizer,listing("null", "", "save_event"))).rows[0].id;
+assert.equal((await asUser(organizer,`select registration_mode from public.events where id='${normal}'`)).rows[0].registration_mode,'communityhub');
+await asUser(admin,`select public.review_event('${normal}',true,'Test approval')`);
+await asUser(member,`select public.register_for_event('${normal}')`);
+await denied(organizer,listing(`'${normal}'`,",p_registration_mode=>'view_only'"));
+await asUser(member,`select public.cancel_registration('${normal}')`);
+await denied(organizer,listing(`'${normal}'`,",p_registration_mode=>'view_only'"));
+await asUser(member,`select public.register_for_event('${normal}')`);
+const organizerView=(await asUser(organizer,listing('null',",p_registration_mode=>'view_only',p_external_website=>'https://example.org/event'"))).rows[0].id;
+await asUser(admin,`select public.review_event('${organizerView}',true,'Test approval')`);
+await denied(member,`select public.register_for_event('${organizerView}')`);
+// An external creator demoted back to organizer cannot edit/cancel/verify through older RPCs.
+await asUser(admin,`select public.set_administrator('${organizer}',true)`);
+const demotedListing=(await asUser(organizer,listing('null',",p_external_organizer=>'Host',p_external_organization=>'Group',p_permission_confirmed=>true"))).rows[0].id;
+await asUser(admin,`select public.set_administrator('${organizer}',false)`);
+await denied(organizer,listing(`'${demotedListing}'`,",p_external_organizer=>'Host',p_external_organization=>'Group',p_permission_confirmed=>true"));
+await denied(organizer,`select public.cancel_event('${demotedListing}')`);
+await denied(organizer,`select * from public.event_registrants('${demotedListing}')`);
+await denied(organizer,`select public.verify_attendance('${demotedListing}','${member}',0)`);
+// An external listing can still be published after its original admin loses all roles.
+await asUser(admin, `select public.set_administrator('${member}',true)`);
+const departedCreatorListing = (await asUser(member, listing("null",
+  ",p_external_organizer=>'Host',p_external_organization=>'Group',p_permission_confirmed=>true"))).rows[0].id;
+await asUser(admin, `select public.set_administrator('${member}',false)`);
+await denied(member, `select public.review_event('${departedCreatorListing}',true,'Unauthorized')`);
+await asUser(admin, listing(`'${departedCreatorListing}'`,
+  ",p_external_organizer=>'Host',p_external_organization=>'Group',p_permission_confirmed=>true"));
+await asUser(admin, `select public.review_event('${departedCreatorListing}',true,'Approved by active admin')`);
+assert.equal((await asUser(admin, `select status from public.events where id='${departedCreatorListing}'`)).rows[0].status, "approved");
+await denied(member, `select public.register_for_event('${departedCreatorListing}')`);
+// Quota cannot be reset by clients and is shared through the DB.
+await denied(member,'select public.consume_location_lookup()');
+for(let i=0;i<10;i++)assert.equal((await asUser(organizer,'select public.consume_location_lookup() as allowed')).rows[0].allowed,true);
+assert.equal((await asUser(organizer,'select public.consume_location_lookup() as allowed')).rows[0].allowed,false);
+await denied(organizer,'delete from communityhub_private.location_lookup_limits');
+await db.exec(`reset role;update communityhub_private.location_lookup_limits set window_start=now()-interval '6 minutes'`);
+assert.equal((await asUser(organizer,'select public.consume_location_lookup() as allowed')).rows[0].allowed,true);
+// Even a legacy client can safely edit a view-only event without re-enabling RSVP.
+await asUser(organizer, listing(`'${organizerView}'`, "", "save_event"));
+assert.deepEqual((await asUser(organizer, `select registration_mode,external_website from public.events where id='${organizerView}'`)).rows[0],
+  { registration_mode: "view_only", external_website: "https://example.org/event" });
+// Confirm RLS independently of grants, which already deny direct access.
+await db.exec("reset role; begin");
+for (const table of ["event_listing_permissions", "location_lookup_limits"]) {
+  const qualified = "communityhub_private." + table;
+  assert.equal((await db.query(`select relrowsecurity from pg_class where oid='${qualified}'::regclass`)).rows[0].relrowsecurity, true);
+  assert.ok((await db.query(`select count(*)::int as n from ${qualified}`)).rows[0].n > 0);
+  await db.exec(`grant select on ${qualified} to anon,authenticated; set role anon`);
+  assert.deepEqual((await db.query(`select * from ${qualified}`)).rows, []);
+  for (const id of [member, organizer, admin]) {
+    assert.deepEqual((await asUser(id, `select * from ${qualified}`)).rows, []);
+  }
+  await db.exec("reset role");
+}
+await db.exec("rollback");
+console.log('External listings passed: admin-only attribution and permission log, public visibility, normal-event compatibility, view-only RPC/direct-write denial, registration history protection, withdrawal, demoted-admin denial, and durable lookup quota.');
 await db.close();

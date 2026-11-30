@@ -710,6 +710,47 @@ tbody th {
 .event-hero h1 {
   margin-top: 12px;
 }
+.event-website-actions {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+}
+.event-website-actions .soft-note {
+  margin: 0;
+}
+.event-website-actions .btn {
+  justify-self: start;
+}
+.event-organizer {
+  overflow-wrap: anywhere;
+}
+.event-organizer-identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 16px;
+}
+.event-organizer-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: var(--blue);
+  background: #edf3ff;
+}
+.event-organizer-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.event-organizer-contact {
+  margin-top: 16px;
+}
+.event-organizer-credit {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
 .event-meta {
   margin: 16px 0;
 }
@@ -1475,3 +1516,9 @@ button:disabled {
 .attendance-confirmation label { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; }
 .attendance-confirmation input[type="checkbox"] { width: auto; margin-top: 3px; }
 .calendar-action { font-size: 12px; margin: 8px 0; }
+
+/* External listing controls stay scoped to the existing organizer editor. */
+.event-editor .listing-checkbox { display: flex; align-items: flex-start; gap: 8px; margin-block: 14px; }
+.event-editor .listing-checkbox input { width: auto; min-height: 0; margin-top: 3px; flex-shrink: 0; }
+.external-organizer-fields { min-width: 0; border: 1px solid var(--border); border-radius: 9px; padding: 16px; margin-block: 16px; }
+.external-organizer-fields legend { font-size: 13px; font-weight: 700; padding-inline: 4px; }

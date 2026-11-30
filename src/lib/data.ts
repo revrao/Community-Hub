@@ -1,4 +1,5 @@
 import { categoryImages } from "./event-images.ts";
+import { safeEventWebsite } from "./event-actions.ts";
 import {
   categoryForValue,
   categoryForType,
@@ -10,6 +11,11 @@ export type EventRow = {
   id: string;
   organizer_id: string;
   organizer_name?: string | null;
+  registration_mode?: 'communityhub' | 'view_only';
+  external_organizer?: string | null;
+  external_organization?: string | null;
+  external_website?: string | null;
+  external_contact?: string | null;
   image_url?: string | null;
   title: string;
   description: string;
@@ -44,6 +50,11 @@ export type Event = {
   endsAt: string;
   timezone: string;
   status: EventRow["status"];
+  registrationMode?: 'communityhub' | 'view_only';
+  externalOrganizer?: string | null;
+  externalOrganization?: string | null;
+  externalWebsite?: string | null;
+  externalContact?: string | null;
   distance?: number;
 };
 export function eventFromRow(value: unknown): Event {
@@ -79,8 +90,13 @@ export function eventFromRow(value: unknown): Event {
     capacity: row.capacity,
     points: row.category === "volunteering" ? 50 : 10,
     description: row.description,
-    organizer: row.organizer_name || "Community organizer",
+    organizer: row.external_organizer || row.organizer_name || "Community organizer",
     organizerId: row.organizer_id,
+    registrationMode: row.registration_mode ?? 'communityhub',
+    externalOrganizer: row.external_organizer,
+    externalOrganization: row.external_organization,
+    externalWebsite: safeEventWebsite(row.external_website),
+    externalContact: row.external_contact,
     latitude: row.latitude,
     longitude: row.longitude,
     startsAt: row.starts_at,
@@ -126,6 +142,7 @@ export function filterEvents(
           e.description,
           e.address,
           e.organizer,
+          e.externalOrganization ?? "",
           categoryForType(e.type).label,
           categoryForType(e.type).value,
           e.type,
