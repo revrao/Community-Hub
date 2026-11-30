@@ -16,6 +16,7 @@ export function EventDetail({ event: e }: { event: Event }) {
   const router = useRouter();
   const [registration, setRegistration] = useState<RegistrationStatus>(null);
   const registered = registration === "registered";
+  const viewOnly=e.registrationMode==='view_only';
   const generation = useRef(0);
   const [owner, setOwner] = useState<string | null | undefined>(undefined);
   const [now, setNow] = useState(() => new Date());
@@ -33,14 +34,12 @@ export function EventDetail({ event: e }: { event: Event }) {
     setStateReady(false);
     try {
       const db = browserClient();
-      const available = await db.rpc("event_availability", {
-        p_event_id: e.id,
-      });
+      const available = viewOnly?{error:null,data:null}:await db.rpc("event_availability", {p_event_id:e.id});
       if (version !== generation.current) return;
       setSpots(available.error ? null : available.data);
       if (user) {
         const [r, s] = await Promise.all([
-          db
+          viewOnly ? Promise.resolve({data:null,error:null}) : db
             .from("registrations")
             .select("status")
             .eq("event_id", e.id)
@@ -75,7 +74,7 @@ export function EventDetail({ event: e }: { event: Event }) {
         setPending(false);
       }
     }
-  }, [e.id, user]);
+  }, [e.id, user,viewOnly]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -155,10 +154,10 @@ export function EventDetail({ event: e }: { event: Event }) {
                 </div>
                 <div className="row wrap">
                   {checking ? (
-                    <p role="status">Checking your registration…</p>
+                    <p role="status">Checking your event status…</p>
                   ) : !stateReady ? (
                     <button className="btn outline" onClick={() => void load()}>
-                      Retry registration status
+                      Retry event status
                     </button>
                   ) : (
                     <>
@@ -242,7 +241,24 @@ export function EventDetail({ event: e }: { event: Event }) {
                     </>
                   )}
                 </div>
-                {!checking && (
+                {e.status === "approved" && (viewOnly || e.externalWebsite) && (
+                  <div className="event-website-actions">
+                    {viewOnly && (
+                      <p className="soft-note">
+                        Registration is not available through CommunityHub.
+                        {!actions.ended && (e.externalWebsite
+                          ? " Visit the event website for participation details."
+                          : " Contact the organizer for participation details.")}
+                      </p>
+                    )}
+                    {e.externalWebsite && (
+                      <a className="btn outline" href={e.externalWebsite} target="_blank" rel="noopener noreferrer">
+                        Visit Event Website ↗
+                      </a>
+                    )}
+                  </div>
+                )}
+                {!viewOnly&&!checking && (
                   <p className="small muted about">
                     {e.status === "cancelled"
                       ? "This event has been cancelled by the organizer."
@@ -262,7 +278,7 @@ export function EventDetail({ event: e }: { event: Event }) {
                   </p>
                 )}
 
-                {stateReady && registered && e.status === "approved" && !actions.ended && <AddToCalendar event={e} />}
+                {!viewOnly && stateReady && registered && e.status === "approved" && !actions.ended && <AddToCalendar event={e} />}
                 {error && (
                   <p className="error-note" role="alert">
                     {error}
@@ -276,7 +292,7 @@ export function EventDetail({ event: e }: { event: Event }) {
               </div>
             </div>
             <hr />
-            <div className="stats">
+            {!viewOnly&&<div className="stats">
               <div>
                 <b>{e.capacity}</b>
                 <span>Capacity</span>
@@ -285,17 +301,17 @@ export function EventDetail({ event: e }: { event: Event }) {
                 <b>{e.points}</b>
                 <span>Points after verified attendance</span>
               </div>
-            </div>
+            </div>}
           </section>
           <section className="card card-pad">
             <h2>About This Event</h2>
             <p className="muted about preserve-lines">{e.description}</p>
             <hr />
-            <h3>Participation</h3>
+            {!viewOnly&&<><h3>Participation</h3>
             <p className="muted about">
               Attendance is confirmed by an authorized organizer after the
               event. An RSVP alone does not award points.
-            </p>
+            </p></>}
             {e.status === "approved" &&
               (user ? (
                 <button
@@ -359,9 +375,24 @@ export function EventDetail({ event: e }: { event: Event }) {
               Open directions ↗
             </a>
           </section>
-          <section className="card card-pad">
+          <section className="card card-pad event-organizer">
             <h2>Organizer</h2>
-            <p className="about">{e.organizer}</p>
+            <div className="event-organizer-identity">
+              <span className="event-organizer-icon" aria-hidden="true"><Icon name="user" /></span>
+              <div>
+                <h3>{e.organizer}</h3>
+                {e.externalOrganization && <p className="small muted">{e.externalOrganization}</p>}
+              </div>
+            </div>
+            {e.externalContact && (
+              <dl className="event-organizer-contact">
+                <dt className="field-label">Public contact</dt>
+                <dd className="small preserve-lines">{e.externalContact}</dd>
+              </dl>
+            )}
+            {e.externalOrganizer && (
+              <p className="event-organizer-credit small muted">Listed by CommunityHub with the organizer’s permission.</p>
+            )}
           </section>
         </aside>
       </div>

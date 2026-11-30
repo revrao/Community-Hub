@@ -1,3 +1,5 @@
+> November 30, 2026 update: Mapbox remains map-only. The new [address-first workflow](EXTERNAL_LISTINGS_AND_LOCATIONS.md) adds explicit, server-side US Census lookups with confirmation and manual fallback. The original removal notes below are historical; their statement that no replacement provider exists is superseded. No Mapbox geocoding has been restored.
+
 # Event locations — maps only
 
 Address autocomplete and all forward/reverse geocoding have been removed to stop Search-service usage. This supersedes the earlier address-autocomplete implementation and its historical verification notes.

@@ -40,5 +40,9 @@ test("application and service checks cannot call Mapbox search services", async 
     "src/components/event-location-picker.tsx",
     "utf8",
   );
-  assert.doesNotMatch(picker, /\bfetch\s*\(|\bgeocode\s*\(/);
+  assert.match(picker, /fetch\("\/api\/locations\/find"/);
+  assert.match(picker, /onClick=\{\(\) => void findLocation\(\)\}/);
+  assert.doesNotMatch(picker, /onChange[^\n]*findLocation/);
+  assert.match(picker, /\[showMap, setShowMap\] = useState\(false\)/);
+  assert.match(picker, /\{showMap \? \([\s\S]*?<EventMap/);
 });

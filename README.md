@@ -146,7 +146,7 @@ The simulation contains 29 future activities across seven categories, nine ficti
 
 Normal Mapbox GL JS **map loads and resource traffic can incur charges** beyond the account allowance. Map rendering/retries are not universally free.
 
-- Markers use stored or predefined coordinates; organizers type public addresses and place pins manually.
+- Markers use stored or predefined coordinates. Organizers can explicitly find a US street address using the free Census Geocoder, confirm its approximate pin, or select a location manually. Existing events are never automatically geocoded. See [external listings and address lookup](docs/EXTERNAL_LISTINGS_AND_LOCATIONS.md).
 - Location uses one-shot browser permission; positions stay in browser memory. Distance uses local Haversine calculations, with 1/5/10/25/50-mile filters.
 - Text/category/date/distance filtering does not call Mapbox search or reconstruct maps.
 - **Permanent Geocoding is prohibited.** Do not add `permanent=true`, geocoding, Search Box, Autofill, Directions, Matrix, or other paid integrations without review.

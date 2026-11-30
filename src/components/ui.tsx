@@ -72,6 +72,8 @@ export function EventCard({
       <EventPhoto event={event} decorative />
       <div className="grow">
         <Category event={event} />
+        {event.externalOrganizer&&<p className="small muted">Listed by CommunityHub</p>}
+        {event.registrationMode==='view_only'&&<p className="small muted">View only · no CommunityHub registration</p>}
         {event.status !== "approved" && (
           <span className="tag purple">
             {event.status === "cancelled"
