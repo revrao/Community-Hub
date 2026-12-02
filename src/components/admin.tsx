@@ -6,6 +6,7 @@ import { browserClient } from "@/lib/supabase/browser";
 import { type EventRow } from "@/lib/data";
 import { databaseMessage } from "@/lib/auth";
 import { ManageAdmins } from "./manage-admins";
+import { ManageOrganizers } from "./manage-organizers";
 type Request = {
   user_id: string;
   display_name: string;
@@ -109,6 +110,7 @@ export function Admin() {
         {[
           "Event Approvals",
           "Organizer Requests",
+          "Manage Organizers",
           "Reports",
           "Moderation History",
           "Manage Admins",
@@ -129,6 +131,8 @@ export function Admin() {
           <p className="empty" role="status">
             Loading review queues…
           </p>
+        ) : tab === "Manage Organizers" ? (
+          <ManageOrganizers onChanged={load} />
         ) : tab === "Manage Admins" ? (
           <ManageAdmins />
         ) : tab === "Event Approvals" ? (

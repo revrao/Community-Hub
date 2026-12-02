@@ -8,7 +8,7 @@
     "start": "next start --hostname 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "check:services": "node scripts/check-services.mjs",
-    "test:database": "node scripts/test-database.mjs",
+    "test:database": "node scripts/test-database.mjs && node scripts/test-organizers.mjs",
     "test:logic": "node --experimental-strip-types --test tests/*.test.ts",
     "test": "npm run check:images && npm run test:database && npm run test:logic",
     "test:hosted": "node scripts/test-hosted.mjs",

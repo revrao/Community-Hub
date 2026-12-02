@@ -218,3 +218,7 @@ Read [AGENTS.md](AGENTS.md) and [PROJECT_BRIEF.md](PROJECT_BRIEF.md). Work on a 
 ## License
 
 No project-level `LICENSE` file is currently present. This repository does not declare an open-source license; obtain the owner's permission before reusing or redistributing its application code. Stock photographs and dependencies have their own licenses—see [image credits](docs/IMAGE_CREDITS.md) and the relevant upstream packages. In particular, the approved painting-workshop photograph has CC BY-SA attribution/share-alike requirements.
+
+
+## Organizer permission management (local review)
+Admins can use the new **Manage Organizers** tab to search registered users by name/email, view organizer/request totals and grant/revoke organizer access with confirmation. Admin accounts are protected, existing events/participation survive revocation, and Organizer Requests stays synchronized. Requires the new additive migration `202612010011_organizer_management.sql`, not yet applied to production. See [local testing, security and release instructions](docs/ORGANIZER_MANAGEMENT.md). Prepared for feature-branch PR review; no production migration, merge or deployment is authorized or performed.
