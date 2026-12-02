@@ -1522,3 +1522,11 @@ button:disabled {
 .event-editor .listing-checkbox input { width: auto; min-height: 0; margin-top: 3px; flex-shrink: 0; }
 .external-organizer-fields { min-width: 0; border: 1px solid var(--border); border-radius: 9px; padding: 16px; margin-block: 16px; }
 .external-organizer-fields legend { font-size: 13px; font-weight: 700; padding-inline: 4px; }
+
+/* Organizer management reuses existing cards, stats, rows and button tokens. */
+.organizer-list-controls { margin: 16px 0; }
+.organizer-member-details { min-width: 0; overflow-wrap: anywhere; }
+.organizer-confirm { width: min(540px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow-y: auto; margin: auto; border: 1px solid var(--border); border-radius: 14px; padding: 24px; background: white; color: var(--text); box-shadow: 0 15px 40px #263a5a25; }
+.organizer-confirm::backdrop { background: #18293d80; }
+.organizer-confirm p { margin: 16px 0; overflow-wrap: anywhere; }
+.organizer-confirm .row { justify-content: flex-end; }
