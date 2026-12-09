@@ -1,5 +1,7 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getEvent } from "@/lib/events";
+import { serverClient } from "@/lib/supabase/server";
+import { eventLoginHref, isEventId } from "@/lib/auth";
 import { EventDetail } from "@/components/event-detail";
 export const dynamic = "force-dynamic";
 export async function generateMetadata() {
@@ -11,7 +13,11 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { event, error } = await getEvent(id);
+  if (!isEventId(id)) notFound();
+  const db = await serverClient();
+  const { data: { user }, error: authError } = await db.auth.getUser();
+  if (authError || !user) redirect(eventLoginHref(id));
+  const { event, error } = await getEvent(id, db);
   if (error)
     return (
       <div className="page">

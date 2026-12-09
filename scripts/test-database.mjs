@@ -126,12 +126,12 @@ await db.exec(
 );
 const eventId = "10000000-0000-4000-8000-000000000001";
 await db.exec(`insert into public.events(id,organizer_id,title,description,category,starts_at,ends_at,timezone,location_name,address,latitude,longitude,capacity)
- values('${eventId}','${organizer}','Test event','Community cleanup','volunteering',now()+interval '2 days',now()+interval '2 days 3 hours','UTC','Public Park','Park Street',37,-122,1);`);
+ values('${eventId}','${organizer}','Test event','Community cleanup','volunteering',now()+interval '2 days',now()+interval '2 days 3 hours','UTC','Public Park','Park Street',37.034,-122.026,1);`);
 await db.exec(
   "reset role;set role anon;select set_config('request.jwt.claim.sub','',false);",
 );
 assert.equal(
-  (await db.query("select * from public.event_list")).rows.length,
+  (await db.query("select * from public.event_previews")).rows.length,
   0,
 );
 await denied(
@@ -143,9 +143,24 @@ await db.exec(
   "reset role;set role anon;select set_config('request.jwt.claim.sub','',false);",
 );
 assert.equal(
-  (await db.query("select * from public.event_list")).rows.length,
+  (await db.query("select * from public.event_previews")).rows.length,
   1,
 );
+const preview = (await db.query(`select * from public.event_previews where id='${eventId}'`)).rows[0];
+assert.deepEqual(Object.keys(preview).sort(), ["id", "title", "category", "starts_at", "ends_at", "timezone", "latitude", "longitude"].sort());
+assert.equal(preview.title, "Test event");
+assert.equal(preview.latitude, 37);
+assert.equal(preview.longitude, -122);
+await assert.rejects(() => db.query("select * from public.event_list"), /permission denied/);
+await assert.rejects(() => db.query("select * from public.events"), /permission denied/);
+await assert.rejects(() => db.query(`select public.event_organizer_name('${eventId}')`), /permission denied/);
+await assert.rejects(() => db.query(`select public.event_availability('${eventId}')`), /permission denied/);
+const fullEvent = (await asUser(member, `select * from public.event_list where id='${eventId}'`)).rows[0];
+assert.equal(fullEvent.description, "Community cleanup");
+assert.equal(fullEvent.location_name, "Public Park");
+assert.equal(fullEvent.address, "Park Street");
+assert.equal(fullEvent.latitude, 37.034);
+await db.exec("reset role;set role anon;select set_config('request.jwt.claim.sub','',false)");
 await assert.rejects(() =>
   db.query(`select public.register_for_event('${eventId}')`),
 );
@@ -276,7 +291,7 @@ await db.exec(
   "reset role;set role anon;select set_config('request.jwt.claim.sub','',false);",
 );
 assert.equal(
-  (await db.query("select * from public.event_list")).rows.length,
+  (await db.query("select * from public.event_previews")).rows.length,
   0,
 );
 const created = await asUser(
@@ -444,8 +459,8 @@ await denied(admin,listing('null',",p_external_organizer=>'Host',p_external_orga
 const external=(await asUser(admin,listing('null',",p_external_organizer=>'Actual Host',p_external_organization=>'Neighborhood Group',p_permission_confirmed=>true,p_external_website=>'https://example.org/event',p_external_contact=>'Public office'"))).rows[0].id;
 assert.equal((await asUser(admin,`select registration_mode from public.events where id='${external}'`)).rows[0].registration_mode,'view_only');
 await db.exec('reset role;set role anon;'+"select set_config('request.jwt.claim.sub','',false)");
-assert.equal((await db.query(`select * from public.event_list where id='${external}'`)).rows.length,0);
-await assert.rejects(() => db.query(`select public.event_availability('${external}')`), /Event unavailable/);
+assert.equal((await db.query(`select * from public.event_previews where id='${external}'`)).rows.length,0);
+await assert.rejects(() => db.query(`select public.event_availability('${external}')`), /permission denied/);
 await denied(member, `select public.event_availability('${external}')`);
 await assert.rejects(() => asUser(member, `select * from public.event_registrants('${external}')`), /You cannot view these registrations/);
 await db.exec("reset role; set role anon; select set_config('request.jwt.claim.sub','',false)");
@@ -453,10 +468,13 @@ await assert.rejects(()=>db.query(`select public.withdraw_external_event('${exte
 await assert.rejects(()=>db.query(`select public.consume_location_lookup()`));
 await asUser(admin,`select public.review_event('${external}',true,'Test approval')`);
 await db.exec('reset role;set role anon;'+"select set_config('request.jwt.claim.sub','',false)");
-const publicListing=(await db.query(`select * from public.event_list where id='${external}'`)).rows[0];
+const externalPreview=(await db.query(`select * from public.event_previews where id='${external}'`)).rows[0];
+assert.equal(externalPreview.title, "External test");
+assert.ok(!Object.keys(externalPreview).some(key => key.startsWith("external") || key.startsWith("organizer")));
+const publicListing=(await asUser(member,`select * from public.event_list where id='${external}'`)).rows[0];
 assert.equal(publicListing.organizer_name,'Actual Host');assert.equal(publicListing.external_organization,'Neighborhood Group');
 assert.equal(publicListing.external_website,'https://example.org/event');assert.ok(!('confirmed_by' in publicListing));assert.ok(!('permission_confirmed' in publicListing));
-assert.equal((await db.query(`select public.event_availability('${external}') as spots`)).rows[0].spots,null);
+assert.equal((await asUser(member,`select public.event_availability('${external}') as spots`)).rows[0].spots,null);
 await denied(member,`select public.register_for_event('${external}')`);
 await denied(member,`insert into public.registrations(event_id,user_id) values('${external}','${member}')`);
 await denied(organizer,listing(`'${external}'`));

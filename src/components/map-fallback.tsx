@@ -43,7 +43,7 @@ export function MapFallback({
                 <b>{event.title}</b>
               )}
               <p className="small muted">
-                {event.place}{event.address !== event.place ? ` · ${event.address}` : ""}{event.locationZip ? " · Approximate location" : ""}
+                {event.place}{event.address && event.address !== event.place ? ` · ${event.address}` : ""}{(event.locationZip || event.approximateLocation) ? " · Approximate location" : ""}
               </p>
             </li>
           ))}

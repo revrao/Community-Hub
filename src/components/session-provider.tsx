@@ -7,7 +7,7 @@ import {
   useCallback,
   useRef,
 } from "react";
-import type { User } from "@supabase/supabase-js";
+import type { AuthChangeEvent, User } from "@supabase/supabase-js";
 import { browserClient } from "@/lib/supabase/browser";
 import { useAvatarUrls } from "@/hooks/use-avatar-urls";
 import { databaseMessage } from "@/lib/auth";
@@ -106,8 +106,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     void refresh();
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
-    const { data } = browserClient().auth.onAuthStateChange(() => {
-      setTimeout(() => void refresh(), 0);
+    const { data } = browserClient().auth.onAuthStateChange((event: AuthChangeEvent) => {
+      setTimeout(() => {
+        if (event === "SIGNED_OUT" && identity.current) {
+          window.location.replace("/");
+          return;
+        }
+        void refresh();
+      }, 0);
     });
     return () => { window.removeEventListener("focus", onFocus); data.subscription.unsubscribe(); };
   }, [refresh]);

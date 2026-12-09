@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState, useEffect } from "react";
 import Link from "next/link";
+import { eventLoginHref } from "@/lib/auth";
 import { useRouter } from "next/navigation";
 import { type Event, type Coordinates, filterEvents } from "@/lib/data";
 import { Category, EventCard, Icon } from "./ui";
@@ -191,6 +192,9 @@ export function Explore({
             without a distance limit until then.
           </p>
         )}
+        {origin && events.some(event => event.approximateLocation) && (
+          <p className="muted small">Distances use approximate event locations until you sign in.</p>
+        )}
         <p className="small muted" role="status">
           {locationMessage ||
             "Choose a map area or use your location to find nearby opportunities."}
@@ -256,10 +260,10 @@ export function Explore({
             </div>
             <h3>{event.title}</h3>
             <p className="muted small">
-              {event.date} · {event.place}{event.locationZip ? " · Approximate location" : ""}
+              {event.date} · {event.place}{(event.locationZip || event.approximateLocation) ? " · Approximate location" : ""}
             </p>
-            <Link className="btn" href={`${basePath}/events/${event.id}`}>
-              View Details <Icon name="arrow" />
+            <Link className="btn" href={event.requiresSignIn ? eventLoginHref(event.id) : `${basePath}/events/${event.id}`}>
+              {event.requiresSignIn ? "Sign in for details" : "View Details"} <Icon name={event.requiresSignIn ? "lock" : "arrow"} />
             </Link>
           </div>
         )}

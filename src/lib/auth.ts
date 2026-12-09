@@ -1,5 +1,27 @@
+const eventIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isEventId(id: string): boolean {
+  return eventIdPattern.test(id);
+}
+
+export function isEventDestination(path: string): boolean {
+  return path.startsWith("/events/") && isEventId(path.slice("/events/".length));
+}
+
+export function eventLoginHref(id: string): string {
+  return authLoginHref(isEventId(id) ? `/events/${id}` : "/profile");
+}
+
+export function authLoginHref(next: string, error?: "oauth" | "confirmation"): string {
+  const params = new URLSearchParams({ next: safeNext(next) });
+  if (error) params.set("error", error);
+  return `/login?${params}`;
+}
+
+export const confirmationReturnCookie = "communityhub-confirm-next";
+
 export function safeNext(value: string | null | undefined) {
-  return value?.startsWith("/") &&
+  return typeof value === "string" && value.startsWith("/") &&
     !value.startsWith("//") &&
     !value.includes("\\") &&
     !/[\u0000-\u0020\u007f]/.test(value)

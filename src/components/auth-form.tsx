@@ -3,7 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { browserClient } from "@/lib/supabase/browser";
-import { safeNext } from "@/lib/auth";
+import { confirmationReturnCookie, isEventDestination, safeNext } from "@/lib/auth";
 import { useSession } from "./session-provider";
 export function AuthForm({
   signup,
@@ -28,6 +28,7 @@ export function AuthForm({
   );
   const [message, setMessage] = useState("");
   const destination = safeNext(next);
+  const eventDetails = isEventDestination(destination);
   return (
     <div className="page auth-page">
       <form
@@ -42,13 +43,17 @@ export function AuthForm({
             const db = browserClient();
             const email = String(form.get("email")).trim();
             const password = String(form.get("password"));
+            if (signup) {
+              const secure = window.location.protocol === "https:" ? "; Secure" : "";
+              document.cookie = `${confirmationReturnCookie}=${encodeURIComponent(destination)}; Path=/auth; Max-Age=86400; SameSite=Lax${secure}`;
+            }
             const result = signup
               ? await db.auth.signUp({
                   email,
                   password,
                   options: {
                     data: { display_name: String(form.get("name")).trim() },
-                    emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(destination)}`,
+                    emailRedirectTo: `${window.location.origin}/auth/callback`,
                   },
                 })
               : await db.auth.signInWithPassword({ email, password });
@@ -62,6 +67,7 @@ export function AuthForm({
               );
               return;
             }
+            if (signup) document.cookie = `${confirmationReturnCookie}=; Path=/auth; Max-Age=0`;
             await refresh();
             router.push(destination);
             router.refresh();
@@ -73,11 +79,16 @@ export function AuthForm({
         }}
       >
         <h1>{signup ? "Join CommunityHub" : "Welcome back"}</h1>
-        <p className="muted about">
-          {signup
-            ? "Find your place in the community."
-            : "Sign in to register for events and manage your profile."}
-        </p>
+        {eventDetails ? (
+          <p className="muted about">
+            Create a free CommunityHub account or sign in to view full event details.
+            Creating an account does not register you for the event.
+          </p>
+        ) : (
+          <p className="muted about">
+            {signup ? "Find your place in the community." : "Sign in to manage your profile and view event details."}
+          </p>
+        )}
         <button
           type="button"
           className="btn outline full google-button"

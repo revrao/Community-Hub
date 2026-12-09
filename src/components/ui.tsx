@@ -1,3 +1,4 @@
+import { eventLoginHref } from "@/lib/auth";
 import { EventPhoto } from "./event-photo";
 import Link from "next/link";
 import { categoryForType, categoryStyle } from "@/lib/categories";
@@ -30,6 +31,7 @@ export function Icon({
     pin: "M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 0 1 14 0ZM9 10a3 3 0 1 0 6 0 3 3 0 0 0-6 0",
     clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-5v5l3 2",
     search: "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6",
+    lock: "M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5z",
     arrow: "m9 5 7 7-7 7",
     bookmark: "M6 3h12v18l-6-4-6 4V3",
     check: "m5 12 4 4L19 6",
@@ -68,7 +70,8 @@ export function EventCard({
 }) {
   const duration = eventDuration(event);
   return (
-    <Link href={href} className="event-tile">
+    <Link href={event.requiresSignIn ? eventLoginHref(event.id) : href} className="event-tile"
+      title={event.requiresSignIn ? "Sign in to view full event details" : undefined}>
       <EventPhoto event={event} decorative />
       <div className="grow">
         <Category event={event} />
@@ -91,11 +94,12 @@ export function EventCard({
           <Icon name="pin" />
           {event.place}{event.locationZip ? " · Approximate" : ""}
           {event.distance !== undefined
-            ? ` · ${event.distance.toFixed(1)} mi`
+            ? ` · ${event.approximateLocation ? "~" : ""}${event.distance.toFixed(event.approximateLocation ? 0 : 1)} mi`
             : ""}
         </p>
       </div>
-      <Icon name="arrow" />
+      {event.requiresSignIn && <span className="sr-only">Sign in to view full event details</span>}
+      <Icon name={event.requiresSignIn ? "lock" : "arrow"} />
     </Link>
   );
 }

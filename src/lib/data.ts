@@ -58,6 +58,8 @@ export type Event = {
   externalWebsite?: string | null;
   externalContact?: string | null;
   distance?: number;
+  approximateLocation?: boolean;
+  requiresSignIn?: boolean;
 };
 export function eventFromRow(value: unknown): Event {
   const row = value as EventRow;

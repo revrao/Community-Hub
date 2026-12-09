@@ -2,7 +2,7 @@
 import { AdminBadge } from "./admin-badge";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useSession } from "./session-provider";
 import { Avatar } from "./avatar";
 import { Icon } from "./ui";
@@ -10,7 +10,6 @@ import { accountLinks } from "@/lib/profile-navigation";
 export function AccountMenu() {
   const { user, profile, role, loading, signOut, avatarUrl } = useSession();
   const path = usePathname();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -172,8 +171,7 @@ export function AccountMenu() {
               try {
                 await signOut();
                 setOpen(false);
-                router.replace("/");
-                router.refresh();
+                window.location.replace("/");
               } catch (error) {
                 setError(
                   error instanceof Error

@@ -30,7 +30,7 @@ async function probe(
 await probe("Auth is reachable", "/auth/v1/settings");
 await probe(
   "Approved event directory is publicly readable",
-  "/rest/v1/event_list?select=id&limit=1",
+  "/rest/v1/event_previews?select=id&limit=1",
 );
 await probe(
   "Private profiles deny anonymous reads",
@@ -38,6 +38,8 @@ await probe(
   { allowed: [401, 403] },
 );
 for (const table of [
+  "events",
+  "event_list",
   "user_roles",
   "registrations",
   "saved_events",
@@ -72,6 +74,8 @@ for (const [name, args] of [
   ["review_organizer", { p_user_id: id, p_approve: true }],
   ["admin_organizer_requests", {}],
   ["my_stats", {}],
+  ["event_availability", { p_event_id: id }],
+  ["event_organizer_name", { p_event_id: id }],
 ])
   await probe(name + " denies anonymous execution", "/rest/v1/rpc/" + name, {
     method: "POST",
@@ -85,26 +89,3 @@ console.log(
   "Hosted probes complete. No credentials or response bodies printed.",
 );
 process.exitCode = failures ? 1 : 0;
-
-// Optional: verify the public capacity response for a caller-selected test event.
-const eventId = process.argv[2];
-if (eventId) {
-  if (!/^[0-9a-f-]{36}$/i.test(eventId))
-    throw new Error("Supply a UUID for the test event.");
-  const response = await fetch(
-    new URL("/rest/v1/rpc/event_availability", url),
-    {
-      method: "POST",
-      headers: { apikey: key, "Content-Type": "application/json" },
-      body: JSON.stringify({ p_event_id: eventId }),
-      signal: AbortSignal.timeout(15000),
-    },
-  );
-  const spots = await response.json();
-  console.log(
-    response.ok
-      ? "PASS: Test event remaining capacity = " + spots
-      : "FAIL: Test event capacity lookup",
-  );
-  if (!response.ok) process.exitCode = 1;
-}

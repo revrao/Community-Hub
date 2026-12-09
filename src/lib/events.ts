@@ -2,17 +2,19 @@ import "server-only";
 import { serverClient } from "./supabase/server";
 import { eventFromRow } from "./data";
 import { databaseMessage } from "./auth";
+import { eventFromPreview, type EventPreviewRow } from "./event-previews";
 export async function getEvents() {
   try {
     const db = await serverClient();
-    const { data, error } = await db
-      .from("event_list")
-      .select("*")
-      .eq("status", "approved")
-      .gt("ends_at", new Date().toISOString())
-      .order("starts_at");
+    const { data: { user }, error: authError } = await db.auth.getUser();
+    const query = user && !authError
+      ? db.from("event_list").select("*").eq("status", "approved").gt("ends_at", new Date().toISOString())
+      : db.from("event_previews").select("id,title,category,starts_at,ends_at,timezone,latitude,longitude");
+    const { data, error } = await query.order("starts_at");
     return {
-      events: error ? [] : (data ?? []).map(eventFromRow),
+      events: error ? [] : (data ?? []).map(user && !authError
+        ? eventFromRow
+        : row => eventFromPreview(row as EventPreviewRow)),
       error: error ? databaseMessage(error.message) : "",
     };
   } catch {
@@ -22,13 +24,12 @@ export async function getEvents() {
     };
   }
 }
-export async function getEvent(id: string) {
+export async function getEvent(id: string, db: Awaited<ReturnType<typeof serverClient>>) {
   if (
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
   )
     return { event: null, error: "" };
   try {
-    const db = await serverClient();
     const { data, error } = await db
       .from("event_list")
       .select("*")
