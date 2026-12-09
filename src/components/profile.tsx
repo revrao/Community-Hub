@@ -135,7 +135,7 @@ export function Profile({
   const upcoming = activity.filter((e) => new Date(e.endsAt) > new Date());
   const past = activity.filter((e) => new Date(e.endsAt) <= new Date());
   return (
-    <div className="page">
+    <div className="page profile-page">
       <section className="card profile-header">
         <div className="row">
           <Avatar
@@ -145,7 +145,10 @@ export function Profile({
             className="large"
           />
           <div className="grow">
-            <h1>{profile.display_name}<AdminBadge role={session.role} /></h1>
+            <div className="profile-name">
+              <h1>{profile.display_name}</h1>
+              <AdminBadge role={session.role} />
+            </div>
             <p className="muted">
               {profile.location_area || "Community member"}
             </p>
@@ -397,7 +400,7 @@ export function Profile({
           <hr />
           <h2>Community Tools</h2>
           <div className="pills">
-            {session.role && (
+            {(session.role === "admin" || session.role === "organizer") && (
               <Link className="btn outline" href="/organizer">
                 Manage Events
               </Link>

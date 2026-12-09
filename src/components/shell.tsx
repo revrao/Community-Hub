@@ -56,7 +56,8 @@ function ProductionShell({ children }: { children: React.ReactNode }) {
       <header className="topbar">
         <div className="nav-inner">
           <Link className="brand" href="/">
-            Community<strong>Hub</strong>
+            <span className="brand-mark" aria-hidden="true"><Icon name="pin" /></span>
+            <span>Community<strong>Hub</strong></span>
           </Link>
           <nav className="desktop-nav" aria-label="Main navigation">
             {nav}

@@ -14,11 +14,13 @@ type MapboxModule = typeof import("mapbox-gl").default;
 export function EventMap({
   events,
   onSelect,
+  selectedId,
   onArea,
   origin,
   onPick,
 }: {
   events: Event[];
+  selectedId?: string | null;
   onSelect?: (id: string) => void;
   onArea?: (value: Coordinates) => void;
   origin?: Coordinates | null;
@@ -168,6 +170,7 @@ export function EventMap({
       element.setAttribute("role", selectRef.current ? "button" : "img");
       if (selectRef.current) {
         element.setAttribute("type", "button");
+        element.dataset.eventId = event.id;
         element.addEventListener("click", (e) => {
           e.stopPropagation();
           selectRef.current?.(event.id);
@@ -189,6 +192,14 @@ export function EventMap({
       markers.current = [];
     };
   }, [validEvents, ready, origin]);
+  useEffect(() => {
+    for (const marker of markers.current) {
+      const element = marker.getElement();
+      if (element.dataset.eventId) {
+        element.setAttribute("aria-pressed", String(element.dataset.eventId === selectedId));
+      }
+    }
+  }, [selectedId, validEvents, ready, origin]);
   useEffect(() => {
     if (ready && validLocation(origin ?? null))
       map.current?.flyTo({

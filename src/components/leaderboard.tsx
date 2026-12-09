@@ -66,7 +66,7 @@ export function Leaderboard() {
   }, [period, user, retry]);
   const rank = leaders.findIndex((l) => l.user_id === user?.id) + 1;
   return (
-    <div className="page">
+    <div className="page leaderboard-page">
       <div className="heading-row">
         <h1>Community Leaderboard</h1>
         <p className="muted">

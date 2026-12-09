@@ -307,6 +307,16 @@ await denied(
   organizer,
   `select public.save_event('${created.rows[0].id}','Other event','Real description','community_event',now()+interval '3 days',now()+interval '3 days 2 hours','UTC','Plaza','Public Plaza',38,-122,25)`,
 );
+// Owner checks also cover newer save entry points and removal/participant RPCs.
+for (const rpc of ["save_event_with_details", "save_event_with_location"]) {
+  await denied(organizer, `select public.${rpc}('${created.rows[0].id}','Other event','Real description','education',now()+interval '3 days',now()+interval '3 days 2 hours','UTC','Plaza','Public Plaza',38,-122,25)`);
+}
+await denied(member, `select public.cancel_event('${created.rows[0].id}')`);
+await denied(member, `select public.withdraw_external_event('${created.rows[0].id}')`);
+await denied(organizer, `select public.withdraw_external_event('${created.rows[0].id}')`);
+await denied(organizer, `select public.cancel_event('${created.rows[0].id}')`);
+await denied(organizer, `select * from public.event_registrants('${created.rows[0].id}')`);
+await denied(other, `select public.verify_attendance('${eventId}','${member}',0)`);
 console.log(
   "Phases 2–4: approved visibility, capacity, duplicate RSVP, cancellation, organizer ownership, attendee privacy, no RSVP points, post-event verification, exactly-once awards, leaderboard opt-out, role approval, and moderation tests passed.",
 );

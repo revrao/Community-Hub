@@ -26,5 +26,5 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|reference/).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|reference/|images/event-thumbs/).*)"],
 };

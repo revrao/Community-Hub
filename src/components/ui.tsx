@@ -22,6 +22,7 @@ export function Icon({
       "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1 1-3",
     shield: "M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7l-9-4Zm-4 9 3 3 5-6",
     logout: "M9 3H3v18h6m5-15 6 6-6 6m-7-6h13",
+    more: "M5 12h.01M12 12h.01M19 12h.01",
     map: "m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16",
     trophy:
       "M8 3h8v5a4 4 0 0 1-8 0V3Zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 1v7m-4 2h8",
@@ -70,13 +71,12 @@ export function EventCard({
 }) {
   const duration = eventDuration(event);
   return (
-    <Link href={event.requiresSignIn ? eventLoginHref(event.id) : href} className="event-tile"
+    <Link href={event.requiresSignIn ? eventLoginHref(event.id) : href} prefetch={false} className="event-tile"
       title={event.requiresSignIn ? "Sign in to view full event details" : undefined}>
-      <EventPhoto event={event} decorative />
+      <EventPhoto event={event} decorative thumbnail />
       <div className="grow">
+        <h3>{event.title}</h3>
         <Category event={event} />
-        {event.externalOrganizer&&<p className="small muted">Listed by CommunityHub</p>}
-        {event.registrationMode==='view_only'&&<p className="small muted">View only · no CommunityHub registration</p>}
         {event.status !== "approved" && (
           <span className="tag purple">
             {event.status === "cancelled"
@@ -84,11 +84,10 @@ export function EventCard({
               : "Awaiting approval"}
           </span>
         )}
-        <h3>{event.title}</h3>
-        <p className="meta">
-          <Icon name="clock" />
-          {event.date} · {event.time.split(" – ")[0]}
-          {duration ? ` · ${duration}` : ""}
+        <p className="event-tile-schedule">
+          <span>{event.date}</span>
+          <time dateTime={event.startsAt}>{event.time.split(" – ")[0]}</time>
+          {duration && <span>{duration}</span>}
         </p>
         <p className="meta">
           <Icon name="pin" />
@@ -97,8 +96,15 @@ export function EventCard({
             ? ` · ${event.approximateLocation ? "~" : ""}${event.distance.toFixed(event.approximateLocation ? 0 : 1)} mi`
             : ""}
         </p>
+        {(event.externalOrganizer || event.registrationMode === "view_only") && (
+          <p className="event-tile-notes">
+            {event.externalOrganizer && "Listed by CommunityHub"}
+            {event.externalOrganizer && event.registrationMode === "view_only" && " · "}
+            {event.registrationMode === "view_only" && <span>View only<span className="sr-only"> · no CommunityHub registration</span></span>}
+          </p>
+        )}
+        {event.requiresSignIn && <span className="sr-only">Sign in to view full event details</span>}
       </div>
-      {event.requiresSignIn && <span className="sr-only">Sign in to view full event details</span>}
       <Icon name={event.requiresSignIn ? "lock" : "arrow"} />
     </Link>
   );

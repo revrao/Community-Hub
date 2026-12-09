@@ -1,0 +1,142 @@
+{
+  "/reference/cleanup.webp": {
+    "sourceSha256": "e852d533001736a2a231e4da228704d0dfc5334c38fb5836ba73ddc90afba666",
+    "variants": [
+      {
+        "density": 1,
+        "filename": "/images/event-thumbs/cleanup-1x-eb3747634588a8c1.webp",
+        "sha256": "eb3747634588a8c197b37070952c8ebe492cdd18bc68c84a474e420fe3799a23"
+      },
+      {
+        "density": 2,
+        "filename": "/images/event-thumbs/cleanup-2x-7c61cc5ea285b03f.webp",
+        "sha256": "7c61cc5ea285b03f69f3823a337742c471b8ab55d5322975024125d973c1f822"
+      },
+      {
+        "density": 3,
+        "filename": "/images/event-thumbs/cleanup-3x-bedfccd7672ec7fa.webp",
+        "sha256": "bedfccd7672ec7fac63d0fbc94da366a75b19f2fb354f65bb8166c43d46af0ec"
+      }
+    ]
+  },
+  "/reference/festival.webp": {
+    "sourceSha256": "eb1c8bc57c151ca027311f46067da157ab6c4b8521d034cbe0eb23c10107bfb1",
+    "variants": [
+      {
+        "density": 1,
+        "filename": "/images/event-thumbs/festival-1x-e03680907c7dc20e.webp",
+        "sha256": "e03680907c7dc20e1a9358a2dc5ccb162ced840c0da07344466446d5f2293492"
+      },
+      {
+        "density": 2,
+        "filename": "/images/event-thumbs/festival-2x-f8a6182cb2d7b26e.webp",
+        "sha256": "f8a6182cb2d7b26e238f86fd53c1ec9016150757b84ea7b6f70289bd4608d81a"
+      },
+      {
+        "density": 3,
+        "filename": "/images/event-thumbs/festival-3x-a7413e97ac644215.webp",
+        "sha256": "a7413e97ac644215f8920f1057f53231a730449e504ec599ccbe13afc09fc73c"
+      }
+    ]
+  },
+  "/images/categories/sports.webp": {
+    "sourceSha256": "50934ac010845f476bea528a58940ad8503eb20c50bcbb8cac095f491a4594ab",
+    "variants": [
+      {
+        "density": 1,
+        "filename": "/images/event-thumbs/sports-1x-01371e2e1f35a9ca.webp",
+        "sha256": "01371e2e1f35a9cac3f0a819d0bb1e8568669558fe90378e6c8de405626302d1"
+      },
+      {
+        "density": 2,
+        "filename": "/images/event-thumbs/sports-2x-1f7ec09e4581eb28.webp",
+        "sha256": "1f7ec09e4581eb28fa483d1884127748aac476e0a668cc10575f3e157ae06e01"
+      },
+      {
+        "density": 3,
+        "filename": "/images/event-thumbs/sports-3x-f7396823efdd6291.webp",
+        "sha256": "f7396823efdd6291be3edb8300a96809ce55fa6553b1fe6d6f8de421bd5d435e"
+      }
+    ]
+  },
+  "/images/categories/wellness.webp": {
+    "sourceSha256": "fc8955edf61e7cc72811e5665c9371cfafd230af436b6bf7a87c8d9ae25d0c45",
+    "variants": [
+      {
+        "density": 1,
+        "filename": "/images/event-thumbs/wellness-1x-ce7e8013005adb09.webp",
+        "sha256": "ce7e8013005adb09889b4ead4c59ee38c512fc83f5cc219110e512e148298727"
+      },
+      {
+        "density": 2,
+        "filename": "/images/event-thumbs/wellness-2x-b3f476ab2909ed13.webp",
+        "sha256": "b3f476ab2909ed13c1aab87b3ea728c5199a746e1f8da46ca5059d3889b52cc3"
+      },
+      {
+        "density": 3,
+        "filename": "/images/event-thumbs/wellness-3x-3eda515212e32716.webp",
+        "sha256": "3eda515212e327169fdce1c0bf69109d340a2dc081bbb9be00cab5204a944453"
+      }
+    ]
+  },
+  "/images/categories/networking-candid.webp": {
+    "sourceSha256": "f9a4a19a7704e215594385401f629ad0825b967ab76c5f02394e289baeeaa4fe",
+    "variants": [
+      {
+        "density": 1,
+        "filename": "/images/event-thumbs/networking-candid-1x-0f694001f1cc6ad6.webp",
+        "sha256": "0f694001f1cc6ad6b6f2dfd57928e41b64ff11d067450d53c790b4898c06dfc9"
+      },
+      {
+        "density": 2,
+        "filename": "/images/event-thumbs/networking-candid-2x-82ad4e83f9fc25df.webp",
+        "sha256": "82ad4e83f9fc25df8c27a3429240cc92fb068767a0e59a390da470f50d0a7f3e"
+      },
+      {
+        "density": 3,
+        "filename": "/images/event-thumbs/networking-candid-3x-9f37240ebcd03312.webp",
+        "sha256": "9f37240ebcd0331287adde20db1d714cf4b6fe5e3f1f8d871648f7fa91db6dd6"
+      }
+    ]
+  },
+  "/images/categories/education-candid.webp": {
+    "sourceSha256": "b1a725876ce1b5de41e36fac3344acaa22d59e7d37129b01f3be0936c90e34db",
+    "variants": [
+      {
+        "density": 1,
+        "filename": "/images/event-thumbs/education-candid-1x-d85f86d7d11f46ff.webp",
+        "sha256": "d85f86d7d11f46ff3ffab7c728a28d04d2686529ae7ddd457b754e357bcd61e4"
+      },
+      {
+        "density": 2,
+        "filename": "/images/event-thumbs/education-candid-2x-8f9686fa4aad784e.webp",
+        "sha256": "8f9686fa4aad784ec40acae0ede75e4f7863ecc36b027aff265581a63ee68a5f"
+      },
+      {
+        "density": 3,
+        "filename": "/images/event-thumbs/education-candid-3x-6580bdb619b0a060.webp",
+        "sha256": "6580bdb619b0a0601e30ffa48c12086bb5c4e388fef3fe3eb09e6ce89c8f8a50"
+      }
+    ]
+  },
+  "/images/categories/arts-candid.webp": {
+    "sourceSha256": "df8fc6aea5c8720beafe321902e2c1665df78b426c07cb05f46a879a5959cdc9",
+    "variants": [
+      {
+        "density": 1,
+        "filename": "/images/event-thumbs/arts-candid-1x-b0a65fc9a8da8d5c.webp",
+        "sha256": "b0a65fc9a8da8d5c9dc2e0dd60ee4a99d8ff23241b273a1237f07ec711331369"
+      },
+      {
+        "density": 2,
+        "filename": "/images/event-thumbs/arts-candid-2x-4d7aea9da1d2b8ab.webp",
+        "sha256": "4d7aea9da1d2b8ab913142146c230c99f35abbfa8d2651d430a4dba286aa7420"
+      },
+      {
+        "density": 3,
+        "filename": "/images/event-thumbs/arts-candid-3x-4b69068bc63af124.webp",
+        "sha256": "4b69068bc63af124107e213599d4317bd6cbd103d94e1e7d08e8bd289bb8d437"
+      }
+    ]
+  }
+}

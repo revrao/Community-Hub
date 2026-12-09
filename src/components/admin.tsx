@@ -88,7 +88,7 @@ export function Admin() {
     }
   };
   return (
-    <div className="page">
+    <div className="page management-page">
       <div className="heading-row">
         <h1>Administration</h1>
         <p className="muted about">
@@ -105,7 +105,7 @@ export function Admin() {
           {message}
         </p>
       )}
-      <p><Link className="btn outline" href="/organizer">Create or manage external listings</Link></p>
+      <p><Link className="btn outline" href="/admin/events">Create or manage external listings</Link></p>
       <div className="tabs">
         {[
           "Event Approvals",

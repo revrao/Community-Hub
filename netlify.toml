@@ -4,3 +4,8 @@
 
 # Netlify automatically installs its current OpenNext adapter.
 # Configure application environment variables in Netlify, never in this file.
+
+[[headers]]
+  for = "/images/event-thumbs/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

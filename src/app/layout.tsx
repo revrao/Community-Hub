@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "./globals.css";
+import "./product.css";
 import { Shell } from "@/components/shell";
 export const metadata: Metadata = {
   title: { default: "CommunityHub | Explore", template: "CommunityHub | %s" },

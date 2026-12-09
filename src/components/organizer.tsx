@@ -1,4 +1,6 @@
 "use client";
+import { managedEvents as loadManagedEvents } from "@/app/organizer/actions";
+import { Icon } from "./ui";
 import { AttendanceVerification } from "./attendance-verification";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { categories, categoryForValue } from "@/lib/categories";
@@ -23,11 +25,44 @@ const localDate = (value: string) => {
     .toISOString()
     .slice(0, 16);
 };
-export function Organizer() {
+const eventViews = [
+  ["upcoming", "Upcoming"],
+  ["review", "Pending review"],
+  ["past", "Past"],
+  ["cancelled", "Cancelled"],
+] as const;
+
+type EventView = (typeof eventViews)[number][0];
+
+const statusLabels: Record<EventRow["status"], string> = {
+  approved: "Approved",
+  pending: "Pending review",
+  rejected: "Rejected",
+  cancelled: "Cancelled",
+};
+
+function organizerDate(event: EventRow) {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: event.timezone,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  }).format(new Date(event.starts_at));
+}
+
+export function Organizer({ administrative = false }: { administrative?: boolean }) {
   const { user,role } = useSession();
   const isAdmin=role==='admin';
   const [external,setExternal]=useState(false);
   const [mode,setMode]=useState<'communityhub'|'view_only'>('communityhub');
+  const [view, setView] = useState<EventView>("upcoming");
+  const eventList = useRef<HTMLUListElement>(null);
+  const editorHeading = useRef<HTMLHeadingElement>(null);
+  const participantHeading = useRef<HTMLHeadingElement>(null);
   const [events, setEvents] = useState<EventRow[]>([]);
   const [editing, setEditing] = useState<EventRow | null | undefined>(
     undefined,
@@ -51,22 +86,32 @@ export function Organizer() {
   const load = useCallback(async () => {
     if (!user) return;
     try {
-      let query=browserClient().from('events').select('*');
-      query = isAdmin
-        ? query.or(`organizer_id.eq.${user.id},external_organizer.not.is.null`)
-        : query.eq("organizer_id", user.id).is("external_organizer", null);
-      const result=await query.order('starts_at',{ascending:false});
-      if (result.error) setError(databaseMessage(result.error.message));
+      const result = await loadManagedEvents(administrative);
+      if (result.error) setError(databaseMessage(result.error));
       else setEvents(result.data ?? []);
     } catch {
       setError("Unable to load your events.");
     } finally {
       setLoading(false);
     }
-  }, [user,isAdmin]);
+  }, [user,administrative]);
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    editorHeading.current?.focus();
+  }, [editing]);
+  useEffect(() => {
+    participantHeading.current?.focus();
+  }, [selected]);
+  useEffect(() => {
+    const dismiss = (event: PointerEvent) => {
+      const menu = eventList.current?.querySelector<HTMLDetailsElement>(".organizer-more[open]");
+      if (menu && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, []);
   const loadAttendees = async (event: EventRow) => {
     setSelected(event);
     setError("");
@@ -135,19 +180,30 @@ export function Organizer() {
         : null,
     );
   };
+  const now = Date.now();
+  const managedEvents = events.filter((event) => administrative
+    ? isAdmin && Boolean(event.external_organizer)
+    : event.organizer_id === user?.id && (isAdmin || !event.external_organizer));
+  const ongoing = managedEvents.filter((event) => event.status !== "cancelled");
+  const groups = {
+    upcoming: ongoing.filter((event) => Date.parse(event.ends_at) > now).sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at)),
+    review: ongoing.filter((event) => event.status === "pending"),
+    past: ongoing.filter((event) => Date.parse(event.ends_at) <= now),
+    cancelled: managedEvents.filter((event) => event.status === "cancelled"),
+  };
   return (
-    <div className="page">
-      <div className="row between heading-row">
+    <div className="page management-page organizer-page">
+      <header className="row between heading-row organizer-heading">
         <div>
-          <h1>Organizer Portal</h1>
+          <h1>{administrative ? "External listings" : "Organizer Portal"}</h1>
           <p className="muted about">
-            Create opportunities and manage participation.
+            Publish opportunities, track approvals, and manage participants.
           </p>
         </div>
         <button className="btn" onClick={() => startEdit(null)}>
           Create Event
         </button>
-      </div>
+      </header>
       {error && (
         <p className="error-note" role="alert">
           {error}
@@ -218,7 +274,7 @@ export function Organizer() {
             if (ok) { setDirty(false); setEditing(undefined); }
           }}
         >
-          <h2>{editing ? "Edit Event" : "Create a New Event"}</h2>
+          <h2 ref={editorHeading} tabIndex={-1}>{editing ? "Edit Event" : "Create a New Event"}</h2>
           {isAdmin&&<label className="listing-checkbox small"><input type="checkbox" name="external_listing" checked={external} disabled={Boolean(editing?.external_organizer)} onChange={e=>{setExternal(e.target.checked);setMode(e.target.checked?'view_only':'communityhub');setDirty(true);}}/> List on behalf of an external organizer</label>}
           {isAdmin&&external&&<fieldset className="external-organizer-fields stack"><legend>External organizer · public information</legend>
             <label>Organizer name<input name="external_organizer" required maxLength={160} defaultValue={editing?.external_organizer??''}/></label>
@@ -353,87 +409,92 @@ export function Organizer() {
               {busy ? "Submitting…" : "Submit for Approval"}
             </button>
           </div>
-          <p className="small muted about">
-            Editing an approved event sends it back for review. Current
-            registrations are retained.
-          </p>
         </form>
       )}
-      <section className="card card-pad">
-        <h2>My Events</h2>
+      <section className="organizer-events" aria-labelledby="my-events">
+        <div className="organizer-list-heading">
+          <h2 id="my-events">{administrative ? "External listings" : "My events"}</h2>
+          <div className="organizer-filters" role="group" aria-label="Filter your events">
+            {eventViews.map(([key, label]) => (
+              <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}>
+                {label}{!loading && <span>{groups[key].length}</span>}
+              </button>
+            ))}
+          </div>
+        </div>
         {loading ? (
-          <p className="empty" role="status">
-            Loading events…
-          </p>
-        ) : !events.length ? (
-          <p className="empty">No events yet. Create your first opportunity.</p>
+          <p className="empty" role="status">Loading events…</p>
+        ) : !groups[view].length ? (
+          <p className="empty">{managedEvents.length ? "No events in this view." : "No events yet. Create your first opportunity."}</p>
         ) : (
-          events.filter(event => isAdmin || !event.external_organizer).map((event) => (
-            <div className="manage-row" key={event.id}>
-              <div className="grow">
-                <h3>{event.title}</h3>
-                <p className="small muted">
-                  {new Date(event.starts_at).toLocaleString()} ·{" "}
-                  {event.location_name}
-                </p>
-                <span
-                  className={`tag ${event.status === "approved" ? "" : "purple"}`}
-                >
-                  {event.status}
-                </span>
-              </div>
-              <div className="row wrap">
-                {isAdmin&&event.external_organizer&&event.status!=='cancelled'&&<button className="btn ghost" disabled={busy} onClick={()=>{if(window.confirm('Remove this external listing from public discovery? Its records will be retained.'))void action(()=>browserClient().rpc('withdraw_external_event',{p_event_id:event.id}),'External listing removed from public discovery.');}}>Remove Listing</button>}
-                <Link className="btn ghost" href={`/events/${event.id}`}>
-                  View
-                </Link>
-                {event.registration_mode!=="view_only"&&<button
-                  className="btn outline"
-                  onClick={() => void loadAttendees(event)}
-                >
-                  Participants
-                </button>}
-                {event.status !== "cancelled" &&
-                  new Date(event.starts_at) > new Date() && (
-                    <button
-                      className="btn outline"
-                      onClick={() => startEdit(event)}
-                    >
-                      Edit
-                    </button>
-                  )}
-                {event.status !== "cancelled" &&
-                  new Date(event.ends_at) > new Date() && (
-                    <button
-                      className="btn ghost"
-                      disabled={busy}
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            "Cancel this event? Participants will see it as cancelled.",
-                          )
-                        )
-                          void action(
-                            () =>
-                              browserClient().rpc("cancel_event", {
-                                p_event_id: event.id,
-                              }),
-                            "Event cancelled.",
-                          );
-                      }}
-                    >
-                      Cancel Event
-                    </button>
-                  )}
-              </div>
-            </div>
-          ))
+          <ul className="organizer-event-list" ref={eventList}>
+            {groups[view].map((event) => {
+              const active = event.status !== "cancelled";
+              const canEdit = active && Date.parse(event.starts_at) > now;
+              const canCancel = active && Date.parse(event.ends_at) > now;
+              const canWithdraw = isAdmin && Boolean(event.external_organizer) && active;
+              const hasParticipants = event.registration_mode !== "view_only";
+              return (
+                <li className="organizer-event" key={event.id}>
+                  <div className="organizer-event-info">
+                    <h3>{event.title}</h3>
+                    <time dateTime={event.starts_at}>{organizerDate(event)}</time>
+                    <p>{event.location_name}{event.location_zip && " · Approximate location"}</p>
+                    {(event.external_organizer || !hasParticipants) && (
+                      <p className="organizer-event-notes">
+                        {[event.external_organizer && "External listing", !hasParticipants && "View only"].filter(Boolean).join(" · ")}
+                      </p>
+                    )}
+                  </div>
+                  <span className="organizer-status" data-status={event.status}>{statusLabels[event.status]}</span>
+                  <div className="organizer-event-actions">
+                    <Link className="btn ghost" prefetch={false} href={`/events/${event.id}`}>View</Link>
+                    {canEdit && <button className="btn outline" onClick={() => startEdit(event)}>Edit</button>}
+                    {(hasParticipants || canWithdraw || canCancel) && (
+                      <details className="organizer-more" name="organizer-event-actions" onKeyDown={(e) => {
+                        if (e.key !== "Escape" || !e.currentTarget.open) return;
+                        e.currentTarget.open = false;
+                        e.currentTarget.querySelector("summary")?.focus();
+                        e.preventDefault();
+                      }} onClick={(e) => {
+                        if (e.target instanceof Element && e.target.closest("button")) {
+                          e.currentTarget.open = false;
+                          e.currentTarget.querySelector("summary")?.focus();
+                        }
+                      }}>
+                        <summary className="btn ghost" aria-label={`More actions for ${event.title}`}>
+                          <Icon name="more" />
+                        </summary>
+                        <div className="organizer-more-panel">
+                          {hasParticipants && <button onClick={() => {
+                            if (editing !== undefined && !confirmDiscard()) return;
+                            if (editing !== undefined) { setDirty(false); setEditing(undefined); }
+                            void loadAttendees(event);
+                          }}>Participants</button>}
+                          {canWithdraw && <button disabled={busy} onClick={() => {
+                            if (window.confirm("Remove this external listing from public discovery? Its records will be retained.")) {
+                              void action(() => browserClient().rpc("withdraw_external_event", { p_event_id: event.id }), "External listing removed from public discovery.");
+                            }
+                          }}>Remove Listing</button>}
+                          {canCancel && <button disabled={busy} onClick={() => {
+                            if (window.confirm("Cancel this event? Participants will see it as cancelled.")) {
+                              void action(() => browserClient().rpc("cancel_event", { p_event_id: event.id }), "Event cancelled.");
+                            }
+                          }}>Cancel Event</button>}
+                        </div>
+                      </details>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </section>
       {selected && (
         <section className="card card-pad participants">
           <div className="row between">
-            <h2>Participants · {selected.title}</h2>
+            <h2 ref={participantHeading} tabIndex={-1}>Participants · {selected.title}</h2>
             <button className="btn ghost" onClick={() => setSelected(null)}>
               Close
             </button>

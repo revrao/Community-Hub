@@ -117,7 +117,7 @@ export function EventDetail({ event: e }: { event: Event }) {
     }
   };
   return (
-    <div className="page">
+    <div className="page event-detail-page">
       <Link className="backlink" href="/">
         ← Back to map
       </Link>
@@ -128,10 +128,10 @@ export function EventDetail({ event: e }: { event: Event }) {
       )}
       <div className="cols-main">
         <div className="stack">
-          <section className="card card-pad">
+          <section className="card card-pad event-summary">
             <div className="event-hero">
               <EventPhoto event={e} />
-              <div>
+              <div className="event-intro">
                 <Category event={e} />
                 <h1>{e.title}</h1>
                 <div className="event-meta">
@@ -291,8 +291,7 @@ export function EventDetail({ event: e }: { event: Event }) {
                 )}
               </div>
             </div>
-            <hr />
-            {!viewOnly&&<div className="stats">
+            {!viewOnly&&<div className="stats event-capacity">
               <div>
                 <b>{e.capacity}</b>
                 <span>Capacity</span>
@@ -303,7 +302,7 @@ export function EventDetail({ event: e }: { event: Event }) {
               </div>
             </div>}
           </section>
-          <section className="card card-pad">
+          <section className="card card-pad event-about">
             <h2>About This Event</h2>
             <p className="muted about preserve-lines">{e.description}</p>
             <hr />
@@ -358,7 +357,7 @@ export function EventDetail({ event: e }: { event: Event }) {
             )}
           </section>
         </div>
-        <aside className="stack">
+        <aside className="stack event-sidebar">
           <section className="card card-pad">
             <h2>Event Location</h2>
             <div className="location-map">
