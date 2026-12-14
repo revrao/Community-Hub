@@ -1,5 +1,5 @@
 import { ExploreHostingLink } from "@/components/explore-hosting-link";
-import { Explore } from "@/components/explore";
+import { Discovery } from "@/components/discovery";
 import { getEvents } from "@/lib/events";
 export const dynamic = "force-dynamic";
 export default async function Page({
@@ -10,7 +10,7 @@ export default async function Page({
   const params = await searchParams;
   const data = await getEvents();
   return (
-    <Explore
+    <Discovery
       {...data}
       hostingAction={<ExploreHostingLink />}
       initialQuery={typeof params.q === "string" ? params.q.slice(0, 200) : ""}

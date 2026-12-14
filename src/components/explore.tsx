@@ -17,6 +17,8 @@ export function Explore({
   now,
   optInMap = false,
   hostingAction,
+  onDateChange,
+  loadingEvents = false,
 }: {
   events: Event[];
   error: string;
@@ -25,6 +27,8 @@ export function Explore({
   now?: string;
   optInMap?: boolean;
   hostingAction?: ReactNode;
+  onDateChange?: (value: string) => void;
+  loadingEvents?: boolean;
 }) {
   const router = useRouter();
   const [mapLoaded, setMapLoaded] = useState(!optInMap);
@@ -79,7 +83,7 @@ export function Explore({
   const reset = () => {
     changeQuery("");
     setTypes([]);
-    setDate("any");
+    setDate("any"); onDateChange?.("any");
     setDistance("any");
     setOrigin(null);
     setLocationMessage("");
@@ -189,7 +193,7 @@ export function Explore({
             <select
               id="date"
               value={date}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(e) => { setDate(e.target.value); onDateChange?.(e.target.value); setSelected(null); }}
             >
               {dateFilters.map(([value, label]) => (
                 <option key={value} value={value}>
@@ -316,6 +320,7 @@ export function Explore({
         {list.some((item) => item.requiresSignIn) && (
           <p className="results-access small"><Icon name="lock" /> Sign in to view full event details.</p>
         )}
+        {loadingEvents && <p role="status">Loading opportunities for this date range…</p>}
         <div className="results-list">
           {error ? (
             <div className="error-note" role="alert">
@@ -333,7 +338,7 @@ export function Explore({
               />
             ))
           )}
-          {!error && !list.length && (
+          {!loadingEvents && !error && !list.length && (
             <div className="empty">
               <p>
                 {events.length

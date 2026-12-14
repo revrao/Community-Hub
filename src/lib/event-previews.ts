@@ -2,7 +2,7 @@ import records from "../data/us-zip-locations.json" with { type: "json" };
 import { eventFromRow, type EventRow } from "./data.ts";
 
 export type EventPreviewRow = Pick<EventRow,
-  "id" | "title" | "category" | "starts_at" | "ends_at" | "timezone" | "latitude" | "longitude"
+  "series_id" | "recurrence_summary" | "id" | "title" | "category" | "starts_at" | "ends_at" | "timezone" | "latitude" | "longitude"
 >;
 
 type Place = { name: string; latitude: number; longitude: number };
@@ -43,6 +43,8 @@ export function eventFromPreview(row: EventPreviewRow) {
   return {
     ...eventFromRow({
       id: row.id,
+      series_id: row.series_id,
+      recurrence_summary: row.recurrence_summary,
       title: row.title,
       category: row.category,
       starts_at: row.starts_at,

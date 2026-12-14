@@ -77,6 +77,7 @@ export function EventCard({
       <div className="grow">
         <h3>{event.title}</h3>
         <Category event={event} />
+        {event.recurrenceSummary && <p className="small muted">{event.recurrenceSummary}</p>}
         {event.status !== "approved" && (
           <span className="tag purple">
             {event.status === "cancelled"

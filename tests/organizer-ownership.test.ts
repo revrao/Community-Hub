@@ -36,7 +36,10 @@ for (const role of [null, "member", "organizer", "admin"]) {
                 assert.equal(table, "events");
                 let selected = records;
                 return {
-                  select() { return this; },
+                  select(fields: string) {
+                    assert.match(fields, /event_series\(id,status,generated_through,local_start,cancelled_from,rule\)/);
+                    return this;
+                  },
                   eq(field: string, value: string) {
                     assert.equal(field, "organizer_id");
                     assert.equal(value, "current");

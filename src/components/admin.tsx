@@ -137,7 +137,7 @@ export function Admin() {
           <ManageAdmins />
         ) : tab === "Event Approvals" ? (
           events.length ? (
-            events.map((e) => (
+            events.filter((event,index,rows)=>!event.series_id || rows.findIndex(row=>row.series_id===event.series_id)===index).map((e) => (
               <form
                 className="review-item"
                 key={e.id}
@@ -147,7 +147,7 @@ export function Admin() {
                   const submitter = (f.nativeEvent as SubmitEvent)
                     .submitter as HTMLButtonElement;
                   void act(
-                    "review_event",
+                    e.series_id ? "review_event_series" : "review_event",
                     {
                       p_event_id: e.id,
                       p_approve: submitter.value === "approve",
@@ -157,7 +157,7 @@ export function Admin() {
                   );
                 }}
               >
-                <h3>{e.title}</h3>
+                <h3>{e.title}</h3>{e.series_id && <p className="small muted">{e.recurrence_summary} · Review series together</p>}
                 <p className="muted small">
                   {categoryForValue(e.category).label} ·{" "}
                   {new Date(e.starts_at).toLocaleString()}

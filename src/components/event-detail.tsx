@@ -1,4 +1,5 @@
 "use client";
+import { SeriesDates } from "./series-dates";
 import { AddToCalendar } from "./add-to-calendar";
 import { EventPhoto } from "./event-photo";
 import Link from "next/link";
@@ -302,6 +303,7 @@ export function EventDetail({ event: e }: { event: Event }) {
               </div>
             </div>}
           </section>
+          {e.seriesId && <SeriesDates id={e.id} />}
           <section className="card card-pad event-about">
             <h2>About This Event</h2>
             <p className="muted about preserve-lines">{e.description}</p>

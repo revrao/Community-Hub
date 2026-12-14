@@ -8,6 +8,9 @@ import {
 } from "./categories.ts";
 import { matchesDate } from "./discovery-dates.ts";
 export type EventRow = {
+  event_series?: import("./series-horizon.ts").SeriesHorizon | null;
+  series_id?: string | null;
+  recurrence_summary?: string | null;
   id: string;
   organizer_id: string;
   organizer_name?: string | null;
@@ -32,6 +35,8 @@ export type EventRow = {
   status: "pending" | "approved" | "rejected" | "cancelled";
 };
 export type Event = {
+  seriesId?: string | null;
+  recurrenceSummary?: string | null;
   id: string;
   title: string;
   type: EventType;
@@ -66,6 +71,8 @@ export function eventFromRow(value: unknown): Event {
   const zone = { timeZone: row.timezone };
   return {
     id: row.id,
+    seriesId: row.series_id,
+    recurrenceSummary: row.recurrence_summary,
     title: row.title,
     type: categoryForValue(row.category).type,
     date: new Intl.DateTimeFormat("en-US", {

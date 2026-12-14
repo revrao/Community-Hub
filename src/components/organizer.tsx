@@ -1,5 +1,8 @@
 "use client";
 import { managedEvents as loadManagedEvents } from "@/app/organizer/actions";
+import { horizonReminder } from "@/lib/series-horizon";
+import { scheduleDayOffset, scheduleEndDate } from "@/lib/recurrence-ui";
+import { RecurrenceControls, defaultRecurrence, type RecurrenceRule } from "./recurrence-controls";
 import { Icon } from "./ui";
 import { AttendanceVerification } from "./attendance-verification";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
@@ -63,6 +66,24 @@ export function Organizer({ administrative = false }: { administrative?: boolean
   const eventList = useRef<HTMLUListElement>(null);
   const editorHeading = useRef<HTMLHeadingElement>(null);
   const participantHeading = useRef<HTMLHeadingElement>(null);
+  const [recurrence, setRecurrence] = useState<RecurrenceRule | null>(null);
+  const recurrenceBaseline = useRef("");
+  const [scheduleStart, setScheduleStart] = useState("");
+  const [scheduleEnd, setScheduleEnd] = useState("");
+  const [daysLater, setDaysLater] = useState("0");
+  const [editScope, setEditScope] = useState("one");
+  const [expandedSeries, setExpandedSeries] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<EventRow | null>(null);
+  const [cancelScope, setCancelScope] = useState("one");
+  const cancelDialog = useRef<HTMLDialogElement>(null);
+  const cancelTrigger = useRef<HTMLElement | null>(null);
+  const cancelling = useRef(false);
+  useEffect(() => {
+    const dialog = cancelDialog.current;
+    if (!cancelTarget || !dialog || dialog.open) return;
+    dialog.showModal();
+    dialog.querySelector<HTMLButtonElement>("[data-keep-events]")?.focus({ preventScroll: true });
+  }, [cancelTarget]);
   const [events, setEvents] = useState<EventRow[]>([]);
   const [editing, setEditing] = useState<EventRow | null | undefined>(
     undefined,
@@ -79,10 +100,13 @@ export function Organizer({ administrative = false }: { administrative?: boolean
   const formRef = useRef<HTMLFormElement>(null);
   const baseline = useRef("");
   const [dirty, setDirty] = useState(false);
-  const confirmDiscard = useUnsavedChanges(dirty);
-  const fingerprint = () => JSON.stringify({fields: formRef.current ? Array.from(new FormData(formRef.current).entries()).filter(([name]) => !name.startsWith("fallback-")).sort(([a],[b]) => a.localeCompare(b)) : [], location});
+  const recurrenceChanged = editing?.series_id
+    ? recurrence !== null && JSON.stringify(recurrence) !== recurrenceBaseline.current
+    : recurrence !== null;
+  const confirmDiscard = useUnsavedChanges(dirty || recurrenceChanged);
+  const fingerprint = () => JSON.stringify({fields: formRef.current ? Array.from(new FormData(formRef.current).entries()).filter(([name]) => !name.startsWith("fallback-")).sort(([a],[b]) => a.localeCompare(b)) : [], location, scheduleStart, scheduleEnd});
   useEffect(() => { baseline.current = fingerprint(); setDirty(false); }, [editing]);
-  useEffect(() => { if (editing !== undefined) setDirty(fingerprint() !== baseline.current); }, [location,external,mode]);
+  useEffect(() => { if (editing !== undefined) setDirty(fingerprint() !== baseline.current); }, [location,external,mode,scheduleStart,scheduleEnd]);
   const load = useCallback(async () => {
     if (!user) return;
     try {
@@ -163,6 +187,9 @@ export function Organizer({ administrative = false }: { administrative?: boolean
   const startEdit = (event: EventRow | null) => {
     if (editing === event) return;
     if (!confirmDiscard()) return;
+    setRecurrence(null); setEditScope("one"); setScheduleStart(event ? localDate(event.starts_at) : "");
+    setScheduleEnd(event ? localDate(event.ends_at) : "");
+    setDaysLater(event ? String(scheduleDayOffset(localDate(event.starts_at), localDate(event.ends_at))) : "0");
     setExternal(Boolean(event?.external_organizer));
     setMode(event?.registration_mode??'communityhub');
     setEditing(event);
@@ -180,6 +207,17 @@ export function Organizer({ administrative = false }: { administrative?: boolean
         : null,
     );
   };
+  useEffect(() => {
+    if (!editing?.series_id) return;
+    let active=true;
+    void browserClient().from("event_series").select("rule").eq("id",editing.series_id).single().then(({data,error}: {data: {rule: Partial<RecurrenceRule>} | null; error: unknown})=>{
+      if(!active)return;
+      if(error){setError("Series schedule could not be loaded.");return;}
+      const rule={...defaultRecurrence,...data?.rule};
+      recurrenceBaseline.current=JSON.stringify(rule);setRecurrence(rule);
+    });
+    return ()=>{active=false;};
+  },[editing]);
   const now = Date.now();
   const managedEvents = events.filter((event) => administrative
     ? isAdmin && Boolean(event.external_organizer)
@@ -224,8 +262,8 @@ export function Organizer({ administrative = false }: { administrative?: boolean
             e.preventDefault();
             const f = new FormData(e.currentTarget);
 
-            const start = new Date(String(f.get("start"))),
-              end = new Date(String(f.get("end")));
+            const start = new Date(scheduleStart),
+              end = new Date(scheduleEnd);
             if (
               !Number.isFinite(start.getTime()) ||
               !Number.isFinite(end.getTime()) ||
@@ -240,22 +278,24 @@ export function Organizer({ administrative = false }: { administrative?: boolean
               );
               return;
             }
+            if (recurrence?.frequency === "weekly" && !recurrence.weekdays.includes(start.getDay())) {
+              setError("Include the start date’s weekday in the recurrence schedule.");
+              return;
+            }
             const rawWebsite = String(f.get("external_website") ?? "").trim();
             const website = safeEventWebsite(rawWebsite);
             if (rawWebsite && !website) {
               setError("Enter a public HTTPS event website without login credentials.");
               return;
             }
-            const ok = await action(
-              () =>
-                browserClient().rpc("save_event_with_location", {
+            const values = {
                   p_event_id: editing?.id ?? null,
                   p_title: String(f.get("title")),
                   p_description: String(f.get("description")),
                   p_category: String(f.get("category")),
-                  p_starts_at: new Date(String(f.get("start"))).toISOString(),
-                  p_ends_at: new Date(String(f.get("end"))).toISOString(),
-                  p_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                  p_starts_at: new Date(scheduleStart).toISOString(),
+                  p_ends_at: new Date(scheduleEnd).toISOString(),
+                  p_timezone: editing?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
                   p_location_name: String(f.get("place")).trim() || location.address.slice(0,160),
                   p_address: location.address,
                   p_location_zip: location.zip ?? null,
@@ -268,13 +308,79 @@ export function Organizer({ administrative = false }: { administrative?: boolean
                   p_external_website: website,
                   p_external_contact: external?(String(f.get('external_contact')??'').trim()||null):null,
                   p_permission_confirmed: external&&f.get('permission')==='on',
-                }),
+                };
+            const call = () => editing?.series_id
+              ? browserClient().rpc("manage_event_series", { p_event_id: editing.id, p_scope: editScope, p_cancel: false, p_values: values, p_rule: recurrence && JSON.stringify(recurrence)!==recurrenceBaseline.current ? recurrence : null })
+              : recurrence
+                ? browserClient().rpc("save_recurring_event", { p_values: { ...values, p_local_start: scheduleStart, p_local_end: scheduleEnd }, p_rule: recurrence })
+                : browserClient().rpc("save_event_with_location", values);
+            if (editing?.series_id && editScope !== "one" && !window.confirm("Update future occurrences in this scope? Completed events and participation history are preserved. Approval will be required again.")) return;
+            const ok = await action(call,
               "Event submitted for administrator approval. It will be public after approval.",
             );
-            if (ok) { setDirty(false); setEditing(undefined); }
+            if (ok) { setDirty(false); setRecurrence(null); setEditing(undefined); }
           }}
         >
           <h2 ref={editorHeading} tabIndex={-1}>{editing ? "Edit Event" : "Create a New Event"}</h2>
+          <fieldset className="external-organizer-fields stack">
+            <legend>Schedule</legend>
+            {(!editing || editing.series_id) && (
+              <RecurrenceControls
+                defaultWeekday={!editing}
+                start={scheduleStart}
+                rule={recurrence}
+                onChange={value => {
+                  if (editing?.series_id && !value) {
+                    setError("Choose a repeating schedule for this series.");
+                    return;
+                  }
+                  if (!recurrence && value && !editing) {
+                    setDaysLater("0");
+                    setScheduleEnd(scheduleStart.split("T")[0] + "T" + (scheduleEnd.split("T")[1] ?? ""));
+                  }
+                  setRecurrence(value);
+                  setDirty(true);
+                }}
+                startDate={<label>Start date
+                  <input required type="date" value={scheduleStart.split("T")[0]} onChange={e => {
+                    const date = e.target.value;
+                    setScheduleStart(date + "T" + (scheduleStart.split("T")[1] ?? ""));
+                    setScheduleEnd(scheduleEndDate(date, Number(daysLater)) + "T" + (scheduleEnd.split("T")[1] ?? ""));
+                  }} />
+                </label>}
+                times={<>
+                  <div className="two-inputs">
+                    <label>Start time
+                      <input required type="time" value={(scheduleStart.split("T")[1] ?? "")} onChange={e => setScheduleStart(scheduleStart.split("T")[0] + "T" + e.target.value)} />
+                    </label>
+                    <label>End time
+                      <input required type="time" value={(scheduleEnd.split("T")[1] ?? "")} onChange={e => setScheduleEnd(scheduleEnd.split("T")[0] + "T" + e.target.value)} />
+                    </label>
+                  </div>
+                  <label className="listing-checkbox small">
+                    <input type="checkbox" checked={daysLater !== "0"} onChange={e => {
+                      const days = e.target.checked ? 1 : 0;
+                      setDaysLater(String(days));
+                      setScheduleEnd(scheduleEndDate(scheduleStart, days) + "T" + (scheduleEnd.split("T")[1] ?? ""));
+                    }} />
+                    Event continues into the next day or longer
+                  </label>
+                  {daysLater !== "0" && <label>Days later the event ends
+                    <input required type="number" min={1} step={1} value={daysLater} onChange={e => {
+                      const days = e.target.value;
+                      setDaysLater(days);
+                      setScheduleEnd(scheduleEndDate(scheduleStart, Number(days)) + "T" + (scheduleEnd.split("T")[1] ?? ""));
+                    }} />
+                  </label>}
+                </>}
+              />
+            )}
+            {!recurrence && !editing?.series_id && <div className="two-inputs">
+              <label>Start date and time<input id="start" required type="datetime-local" value={scheduleStart} onChange={e => setScheduleStart(e.target.value)} /></label>
+              <label>End date and time<input id="end" required type="datetime-local" value={scheduleEnd} onChange={e => setScheduleEnd(e.target.value)} /></label>
+            </div>}
+            <p className="small muted">Times use your device timezone ({Intl.DateTimeFormat().resolvedOptions().timeZone}).</p>
+          </fieldset>
           {isAdmin&&<label className="listing-checkbox small"><input type="checkbox" name="external_listing" checked={external} disabled={Boolean(editing?.external_organizer)} onChange={e=>{setExternal(e.target.checked);setMode(e.target.checked?'view_only':'communityhub');setDirty(true);}}/> List on behalf of an external organizer</label>}
           {isAdmin&&external&&<fieldset className="external-organizer-fields stack"><legend>External organizer · public information</legend>
             <label>Organizer name<input name="external_organizer" required maxLength={160} defaultValue={editing?.external_organizer??''}/></label>
@@ -283,6 +389,9 @@ export function Organizer({ administrative = false }: { administrative?: boolean
             <p className="small muted">Only enter contact details the organizer has agreed to publish. Your account remains the listing creator, not the event host.</p>
             <label className="listing-checkbox small"><input type="checkbox" name="permission" required/> The organizer has granted permission to publish this listing and these public details.</label>
           </fieldset>}
+
+          {editing?.series_id && <p className="small muted">Changing the recurrence pattern creates a replacement series for the selected scope. Existing future dates are cancelled and retained; historical participation is preserved.</p>}
+          {editing?.series_id && <label>Apply changes to<select value={editScope} onChange={e=>setEditScope(e.target.value)}><option value="one">Selected date only</option><option value="following">Selected date onward</option><option value="all">All upcoming dates</option></select></label>}
           <label className="field-label" htmlFor="registration-mode">Registration</label>
           <select id="registration-mode" name="registration_mode" value={mode} onChange={e=>setMode(e.target.value as 'communityhub'|'view_only')}>
             <option value="communityhub">CommunityHub Registration</option><option value="view_only">View Only · no CommunityHub registration</option>
@@ -329,38 +438,6 @@ export function Organizer({ administrative = false }: { administrative?: boolean
             accessibility information, and any age, experience or other participation requirements.
             If accessibility details are not yet confirmed, say so clearly.
           </p>
-          <div className="two-inputs">
-            <div>
-              <label className="field-label" htmlFor="start">
-                Start
-              </label>
-              <input
-                id="start"
-                name="start"
-                type="datetime-local"
-                required
-                defaultValue={
-                  editing ? localDate(editing.starts_at) : undefined
-                }
-              />
-            </div>
-            <div>
-              <label className="field-label" htmlFor="end">
-                End
-              </label>
-              <input
-                id="end"
-                name="end"
-                type="datetime-local"
-                required
-                defaultValue={editing ? localDate(editing.ends_at) : undefined}
-              />
-            </div>
-          </div>
-          <p className="small muted">
-            Times use your device timezone:{" "}
-            {Intl.DateTimeFormat().resolvedOptions().timeZone}.
-          </p>
           {mode!=="view_only"&&<><label className="field-label" htmlFor="capacity">
             Participant limit
           </label>
@@ -395,13 +472,13 @@ export function Organizer({ administrative = false }: { administrative?: boolean
             }
             onChange={setLocation}
           />
-          {dirty && <p className="small muted" role="status">Unsaved changes</p>}
+          {(dirty || recurrenceChanged) && <p className="small muted" role="status">Unsaved changes</p>}
           {editing?.status === "approved" && <p className="soft-note">Submitting these changes sends this approved event back for administrator approval. It will be hidden from public discovery until approved again; existing registrations are retained.</p>}
           <div className="row wrap">
             <button
               type="button"
               className="btn ghost"
-              onClick={() => { if (confirmDiscard()) { setDirty(false); setEditing(undefined); } }}
+              onClick={() => { if (confirmDiscard()) { setDirty(false); setRecurrence(null); setEditing(undefined); } }}
             >
               Cancel
             </button>
@@ -413,7 +490,7 @@ export function Organizer({ administrative = false }: { administrative?: boolean
       )}
       <section className="organizer-events" aria-labelledby="my-events">
         <div className="organizer-list-heading">
-          <h2 id="my-events">{administrative ? "External listings" : "My events"}</h2>
+          <h2 id="my-events" tabIndex={-1}>{administrative ? "External listings" : "My events"}</h2>
           <div className="organizer-filters" role="group" aria-label="Filter your events">
             {eventViews.map(([key, label]) => (
               <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}>
@@ -422,13 +499,20 @@ export function Organizer({ administrative = false }: { administrative?: boolean
             ))}
           </div>
         </div>
+        {!loading && managedEvents.filter((event,index,rows)=>event.series_id && rows.findIndex(row=>row.series_id===event.series_id)===index).map(event=>{
+          const remaining=horizonReminder(event.event_series,managedEvents,new Date(now));
+          return remaining===null ? null : <p className="small muted" key={event.series_id} style={{marginBlock:"10px"}}>
+            <strong>{event.title}</strong>{" · "}{remaining<0 ? `Generated schedule expired ${Math.abs(remaining)} ${remaining===-1 ? "day" : "days"} ago.` : remaining===0 ? "Generated schedule ends today." : `${remaining} ${remaining===1 ? "day remains" : "days remain"} in the generated schedule.`}{" "}
+            <button className="linkbutton" disabled={busy} onClick={()=>void action(()=>browserClient().rpc("extend_event_series",{p_series_id:event.series_id}),"Scheduling horizon extended.")}>Extend schedule</button>
+          </p>;
+        })}
         {loading ? (
           <p className="empty" role="status">Loading events…</p>
         ) : !groups[view].length ? (
           <p className="empty">{managedEvents.length ? "No events in this view." : "No events yet. Create your first opportunity."}</p>
         ) : (
           <ul className="organizer-event-list" ref={eventList}>
-            {groups[view].map((event) => {
+            {groups[view].filter((event,index,rows) => !event.series_id || expandedSeries===event.series_id || rows.findIndex(row=>row.series_id===event.series_id)===index).map((event) => {
               const active = event.status !== "cancelled";
               const canEdit = active && Date.parse(event.starts_at) > now;
               const canCancel = active && Date.parse(event.ends_at) > now;
@@ -438,6 +522,7 @@ export function Organizer({ administrative = false }: { administrative?: boolean
                 <li className="organizer-event" key={event.id}>
                   <div className="organizer-event-info">
                     <h3>{event.title}</h3>
+                    {event.series_id && <div><p className="small muted">{event.recurrence_summary} · {events.filter(row=>row.series_id===event.series_id && Date.parse(row.ends_at)>now).length} scheduled upcoming</p><button className="linkbutton" aria-expanded={expandedSeries===event.series_id} onClick={()=>setExpandedSeries(expandedSeries===event.series_id ? null : event.series_id!)}>{expandedSeries===event.series_id ? "Hide event dates" : "Show event dates"}</button></div>}
                     <time dateTime={event.starts_at}>{organizerDate(event)}</time>
                     <p>{event.location_name}{event.location_zip && " · Approximate location"}</p>
                     {(event.external_organizer || !hasParticipants) && (
@@ -468,7 +553,7 @@ export function Organizer({ administrative = false }: { administrative?: boolean
                         <div className="organizer-more-panel">
                           {hasParticipants && <button onClick={() => {
                             if (editing !== undefined && !confirmDiscard()) return;
-                            if (editing !== undefined) { setDirty(false); setEditing(undefined); }
+                            if (editing !== undefined) { setDirty(false); setRecurrence(null); setEditing(undefined); }
                             void loadAttendees(event);
                           }}>Participants</button>}
                           {canWithdraw && <button disabled={busy} onClick={() => {
@@ -476,7 +561,15 @@ export function Organizer({ administrative = false }: { administrative?: boolean
                               void action(() => browserClient().rpc("withdraw_external_event", { p_event_id: event.id }), "External listing removed from public discovery.");
                             }
                           }}>Remove Listing</button>}
-                          {canCancel && <button disabled={busy} onClick={() => {
+                          {event.series_id && <button disabled={busy} onClick={()=>void action(()=>browserClient().rpc("extend_event_series",{p_series_id:event.series_id}),"Scheduling horizon extended.")}>Extend scheduling horizon</button>}
+                          {canCancel && <button disabled={busy} onClick={e => {
+                            if (event.series_id) {
+                              cancelTrigger.current = e.currentTarget.closest("details")?.querySelector("summary") ?? null;
+                              setError("");
+                              setCancelScope("one");
+                              setCancelTarget(event);
+                              return;
+                            }
                             if (window.confirm("Cancel this event? Participants will see it as cancelled.")) {
                               void action(() => browserClient().rpc("cancel_event", { p_event_id: event.id }), "Event cancelled.");
                             }
@@ -491,6 +584,49 @@ export function Organizer({ administrative = false }: { administrative?: boolean
           </ul>
         )}
       </section>
+      {cancelTarget && (() => {
+        const date = new Date(cancelTarget.starts_at).toLocaleDateString("en-US", {
+          timeZone: cancelTarget.timezone, dateStyle: "medium",
+        });
+        const options = [
+          { scope: "one", label: `Cancel ${date} only`, summary: "All other scheduled dates remain unchanged." },
+          { scope: "following", label: `Cancel from ${date} onward`, summary: "Earlier schedule slots remain unchanged. The series stops repeating from this slot. Rescheduled occurrences follow their original slots." },
+          { scope: "all", label: "End recurring event", summary: "Cancel all remaining dates, including any before the selected date, and stop the series from repeating." },
+        ];
+        return <dialog ref={cancelDialog} className="organizer-confirm event-editor" aria-labelledby="cancel-series-heading"
+          onCancel={e => { if (cancelling.current) e.preventDefault(); }}
+          onClose={() => {
+            setCancelTarget(null);
+            const trigger = cancelTrigger.current;
+            (trigger?.isConnected ? trigger : document.getElementById("my-events"))?.focus({ preventScroll: true });
+          }}>
+          <h2 id="cancel-series-heading">Cancel {cancelTarget.title}</h2>
+          <p>{date}</p>
+          <fieldset disabled={busy}>
+            <legend>Choose which dates to cancel</legend>
+            {options.map(option => <label className="listing-checkbox" key={option.scope}>
+              <input type="radio" name="cancel-scope" checked={cancelScope === option.scope} onChange={() => setCancelScope(option.scope)} />
+              {option.label}
+            </label>)}
+          </fieldset>
+          <p className="small muted" aria-live="polite">
+            {options.find(option => option.scope === cancelScope)?.summary} Completed events and participation records are kept.
+          </p>
+          {error && <p role="alert">{error}</p>}
+          <div className="row wrap">
+            <button data-keep-events className="btn outline" disabled={busy} onClick={() => cancelDialog.current?.close()}>Keep events</button>
+            <button className="btn" disabled={busy} onClick={async () => {
+              if (cancelling.current || busy) return;
+              cancelling.current = true;
+              const ok = await action(() => browserClient().rpc("manage_event_series", {
+                p_event_id: cancelTarget.id, p_scope: cancelScope, p_cancel: true,
+              }), "Cancellation recorded.");
+              cancelling.current = false;
+              if (ok) cancelDialog.current?.close();
+            }}>Confirm cancellation</button>
+          </div>
+        </dialog>;
+      })()}
       {selected && (
         <section className="card card-pad participants">
           <div className="row between">

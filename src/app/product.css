@@ -409,3 +409,13 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
   .profile-header .stats { gap: 0; }
   .profile-header .stats span { overflow-wrap: anywhere; }
 }
+.recurrence-form { gap: 10px; }
+.recurrence-form fieldset { border: 0; padding: 0; }
+.recurrence-weekdays { gap: 5px; margin-top: 5px; }
+.recurrence-weekdays .btn { min-width: 40px; padding-inline: 8px; }
+.recurrence-weekdays [aria-pressed="true"] { background: var(--blue); color: white; border-color: var(--blue); }
+.recurrence-summary { font-size: 13px; color: var(--text); }
+.series-date-picker { display: grid; gap: 8px; }
+.series-date-picker select { max-width: 380px; }
+.recurrence-weekdays .btn { margin-top: 0; min-width: 36px; padding-inline: 6px; }
+.series-date-picker label { display: grid; gap: 6px; }
