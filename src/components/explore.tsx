@@ -31,7 +31,7 @@ export function Explore({
   loadingEvents?: boolean;
 }) {
   const router = useRouter();
-  const [mapLoaded, setMapLoaded] = useState(!optInMap);
+  const [mapLoaded, setMapLoaded] = useState(false);
   const [query, setQuery] = useState(initialQuery);
   useEffect(() => {
     setQuery(initialQuery);
@@ -55,13 +55,20 @@ export function Explore({
   const [date, setDate] = useState("any");
   const [distance, setDistance] = useState("any");
   const legendRef = useRef<HTMLDetailsElement>(null);
+  const resultsRef = useRef<HTMLElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [mobileMap, setMobileMap] = useState(false);
+  const [highlighted, setHighlighted] = useState<string | null>(null);
   useEffect(() => {
-    if (window.matchMedia("(max-width: 640px)").matches && legendRef.current) {
-      legendRef.current.open = false;
-    }
-  }, []);
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [view, setView] = useState("map");
+    const wide = window.matchMedia("(min-width: 901px)");
+    const enableDesktopMap = () => {
+      if (wide.matches && !optInMap) setMapLoaded(true);
+    };
+    enableDesktopMap();
+    if (!wide.matches && legendRef.current) legendRef.current.open = false;
+    wide.addEventListener("change", enableDesktopMap);
+    return () => wide.removeEventListener("change", enableDesktopMap);
+  }, [optInMap]);
   const [selected, setSelected] = useState<string | null>(null);
   const [origin, setOrigin] = useState<Coordinates | null>(null);
   const [locationMessage, setLocationMessage] = useState("");
@@ -103,141 +110,144 @@ export function Explore({
       setLocationMessage,
     );
   };
+  const focusListing = (id: string | null) => {
+    setSelected(id);
+    const pane = resultsRef.current;
+    if (!id || !pane?.clientHeight) return;
+    const card = document.getElementById("explore-event-" + id);
+    if (!card) return;
+    const item = card.getBoundingClientRect();
+    const bounds = pane.getBoundingClientRect();
+    if (item.top < bounds.top || item.bottom > bounds.bottom) {
+      pane.scrollBy({ top: item.top - bounds.top - 12 });
+    }
+  };
   return (
-    <div className={`explore ${view === "list" ? "list-only" : ""}`}>
-      <aside className="filters-pane">
-        <div className="explore-heading">
-          <h1>Explore your community</h1>
-          <p className="muted">Find local events and ways to get involved.</p>
-        </div>
-        <label className="field-label" htmlFor="search">
-          Find an opportunity
-        </label>
-        <div className="search-field">
-          <Icon name="search" />
-          <input
-            id="search"
-            placeholder="Search events or places..."
-            value={query}
-            maxLength={200}
-            onChange={(e) => changeQuery(e.target.value)}
-          />
-        </div>
-        <div className="explore-actions">
-          <button
-            className="btn outline filter-disclosure"
-            aria-controls="explore-filters"
-            aria-expanded={filtersOpen}
-            onClick={() => setFiltersOpen(!filtersOpen)}
-          >
-            Filters{filterCount > 0 && ` (${filterCount})`}
-            <span aria-hidden="true">{filtersOpen ? "−" : "+"}</span>
+    <div className={`explore explore-discovery${expanded ? " map-expanded" : ""}${mobileMap ? " mobile-map-visible" : ""}`}>
+      <header className="discovery-toolbar">
+        <h1 className="sr-only">Explore your community</h1>
+        <div className="discovery-search-row">
+          <div className="search-field">
+            <label className="sr-only" htmlFor="search">Find an opportunity</label>
+            <Icon name="search" />
+            <input id="search" placeholder="Search events or places…" value={query}
+              maxLength={200} onChange={(e) => changeQuery(e.target.value)} />
+          </div>
+          <label className="sr-only" htmlFor="date">Date</label>
+          <select id="date" value={date} onChange={(e) => {
+            setDate(e.target.value);
+            onDateChange?.(e.target.value);
+            setSelected(null);
+          }}>
+            {dateFilters.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+          <details className="discovery-more">
+            <summary className="btn outline">Filters{distance !== "any" ? " (1)" : ""}</summary>
+            <div className="discovery-more-panel">
+              <label className="field-label" htmlFor="distance">Distance</label>
+              <select id="distance" value={distance} onChange={e => setDistance(e.target.value)}>
+                <option value="any">Any distance</option>
+                {distanceFilters.map(miles => <option key={miles} value={miles}>Within {miles} {miles === "1" ? "mile" : "miles"}</option>)}
+              </select>
+              <div className="row wrap">
+                <button className="btn outline" onClick={locate}><Icon name="pin" />Use my location</button>
+                <button className="btn ghost" onClick={reset}>Reset filters</button>
+              </div>
+            </div>
+          </details>
+          <button className="btn outline discovery-desktop-toggle" aria-controls="explore-results" aria-expanded={!expanded}
+            onClick={() => {
+              setExpanded(!expanded);
+              if (expanded) requestAnimationFrame(() => focusListing(selected));
+            }}>
+            <Icon name={expanded ? "list" : "map"} />{expanded ? "Show events" : "Expand map"}
           </button>
-          <div className="view-switch">
-            <button onClick={() => setView("map")} aria-pressed={view === "map"}>
-              <Icon name="map" />
-              Map + List
-            </button>
-            <button
-              onClick={() => setView("list")}
-              aria-pressed={view === "list"}
-            >
-              <Icon name="list" />
-              List Only
-            </button>
-          </div>
+          <button className="btn discovery-mobile-toggle" onClick={() => {
+            if (!mobileMap && !optInMap) setMapLoaded(true);
+            setMobileMap(!mobileMap);
+            if (mobileMap) requestAnimationFrame(() => focusListing(selected));
+          }}>
+            <Icon name={mobileMap ? "list" : "map"} />{mobileMap ? "Show list" : "Show map"}
+          </button>
         </div>
-        <div id="explore-filters" className={`explore-controls${filtersOpen ? " is-open" : ""}`}>
-          <h3>Categories</h3>
-          <div className="categories">
-            {categories.map((category) => (
-              <button
-                key={category.type}
-                style={categoryStyle(category)}
-                aria-pressed={types.includes(category.type)}
-                className={`category-btn ${category.tone === "green" ? "" : category.tone} ${types.includes(category.type) ? "selected" : ""}`}
-                onClick={() =>
-                  setTypes((current) =>
-                    current.includes(category.type)
-                      ? current.filter((t) => t !== category.type)
-                      : [...current, category.type],
-                  )
-                }
-              >
-                <Icon name={category.icon} />
-                <span className="category-label">{category.label}</span>
-                <span className="category-count">
-                  {
-                    events.filter(
-                      (e) =>
-                        e.type === category.type &&
-                        e.status === "approved" &&
-                        Date.parse(e.endsAt) >
-                          (now ? Date.parse(now) : Date.now()),
-                    ).length
-                  }
-                </span>
+        <div className="discovery-categories" role="group" aria-label="Filter by category">
+          <button className="discovery-category" aria-pressed={!types.length} onClick={() => setTypes([])}>All</button>
+          {categories.map(category => (
+            <button key={category.type} className="discovery-category" style={categoryStyle(category)}
+              aria-label={category.label} aria-pressed={types.includes(category.type)}
+              onClick={() => setTypes(current => current.includes(category.type)
+                ? current.filter(type => type !== category.type) : [...current, category.type])}>
+              <Icon name={category.icon} />{category.shortLabel}
+            </button>
+          ))}
+        </div>
+        {(locationMessage || (distance !== "any" && !origin)) && <p className="small muted discovery-location" role="status">
+          {distance !== "any" && !origin
+            ? "Set your location or choose a map point to apply distance filtering."
+            : locationMessage}
+          {origin && events.some(item => item.approximateLocation) && " Distances use approximate event locations."}
+        </p>}
+      </header>
+      <aside id="explore-results" className="results-pane" ref={resultsRef} aria-label="Event results" tabIndex={0}>
+        <div className="results-heading">
+          <h2>{origin ? "Nearby Opportunities" : "Upcoming Opportunities"}</h2>
+          <span className="small muted" aria-live="polite">
+            {list.length} {list.length === 1 ? "result" : "results"}
+          </span>
+        </div>
+        <p className="results-sort small muted" aria-live="polite">
+          {origin ? "Location-based browsing · Sorted by nearest" : "Sorted by soonest · No reference location selected"}
+        </p>
+        {list.some((item) => item.requiresSignIn) && (
+          <p className="results-access small"><Icon name="lock" /> Sign in to view full event details.</p>
+        )}
+        {loadingEvents && <p role="status">Loading opportunities for this date range…</p>}
+        <div className="results-list">
+          {error ? (
+            <div className="error-note" role="alert">
+              <p>{error}</p>
+              <button className="btn outline" onClick={() => router.refresh()}>
+                Try again
               </button>
-            ))}
-          </div>
-          <p className="small muted">
-            {types.length
-              ? "Showing selected categories."
-              : "All categories. Select one or more to narrow results."}
-          </p>
-          <div className="filter-controls">
-            <h3>Filters</h3>
-            <label className="field-label" htmlFor="date">
-              Date
-            </label>
-            <select
-              id="date"
-              value={date}
-              onChange={(e) => { setDate(e.target.value); onDateChange?.(e.target.value); setSelected(null); }}
-            >
-              {dateFilters.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            <label className="field-label" htmlFor="distance">
-              Distance
-            </label>
-            <select
-              id="distance"
-              value={distance}
-              onChange={(e) => setDistance(e.target.value)}
-            >
-              <option value="any">Any distance</option>
-              {distanceFilters.map((miles) => (
-                <option key={miles} value={miles}>
-                  Within {miles} {miles === "1" ? "mile" : "miles"}
-                </option>
-              ))}
-            </select>
-            <button className="btn outline" onClick={locate}>
-              <Icon name="pin" />
-              Use my location
-            </button>
-            <button className="btn ghost" onClick={reset}>
-              Reset filters
-            </button>
-          </div>
-          {distance !== "any" && !origin && (
-            <p className="soft-note small" role="status">
-              Choose Use my location, or click the map to choose a reference
-              point, to apply this distance filter. Showing matching opportunities
-              without a distance limit until then.
-            </p>
+            </div>
+          ) : (
+            list.map((e) => (
+              <div key={e.id} id={"explore-event-" + e.id} className="discovery-listing"
+                data-selected={selected === e.id}
+                onMouseEnter={() => setHighlighted(e.id)}
+                onMouseLeave={() => setHighlighted(current => current === e.id ? null : current)}
+                onFocus={() => setHighlighted(e.id)}
+                onBlur={() => setHighlighted(current => current === e.id ? null : current)}>
+              <EventCard
+                event={e}
+                href={`${basePath}/events/${e.id}`}
+              /></div>
+            ))
           )}
-          {origin && events.some(event => event.approximateLocation) && (
-            <p className="muted small">Distances use approximate event locations until you sign in.</p>
+          {!loadingEvents && !error && !list.length && (
+            <div className="empty">
+              <p>
+                {events.length
+                  ? query.trim()
+                    ? `No upcoming opportunities match “${query.trim()}” with your current filters. Try another title, organizer, category, or location, or reset your filters.`
+                    : "No upcoming opportunities match these filters. Try a wider date range or distance, or reset your filters."
+                  : "No public upcoming opportunities are available yet. Events appear here after administrator approval. Check back soon or explore how to host an activity."}
+              </p>
+              {!events.length && (
+                <Link className="backlink" href={basePath ? "/demo/organizer" : "/profile?tab=settings"}>
+                  {basePath ? "Explore demo organizer tools" : "View community hosting options"}
+                </Link>
+              )}
+              {events.length > 0 && (
+                <button className="btn outline" onClick={reset}>
+                  Reset filters
+                </button>
+              )}
+            </div>
           )}
-          <p className="small muted" role="status">
-            {locationMessage ||
-              "Choose a map area or use your location to find nearby opportunities."}
-          </p>
+        </div>
+        <div className="explore-host">
+          {basePath ? <Link href="/demo/organizer">Demo Organizer</Link> : hostingAction}
         </div>
       </aside>
       <section className="map-pane" aria-label="Local opportunities map">
@@ -245,7 +255,8 @@ export function Explore({
           <EventMap
             events={list}
             origin={origin}
-            onSelect={setSelected}
+            onSelect={focusListing}
+            highlightedId={highlighted}
             selectedId={selected}
             onPick={(area) => {
               setOrigin(area);
@@ -307,63 +318,6 @@ export function Explore({
           </ul>
         </details>
       </section>
-      <aside className="results-pane">
-        <div className="results-heading">
-          <h2>{origin ? "Nearby Opportunities" : "Upcoming Opportunities"}</h2>
-          <span className="small muted" aria-live="polite">
-            {list.length} {list.length === 1 ? "result" : "results"}
-          </span>
-        </div>
-        <p className="results-sort small muted" aria-live="polite">
-          {origin ? "Location-based browsing · Sorted by nearest" : "Sorted by soonest · No reference location selected"}
-        </p>
-        {list.some((item) => item.requiresSignIn) && (
-          <p className="results-access small"><Icon name="lock" /> Sign in to view full event details.</p>
-        )}
-        {loadingEvents && <p role="status">Loading opportunities for this date range…</p>}
-        <div className="results-list">
-          {error ? (
-            <div className="error-note" role="alert">
-              <p>{error}</p>
-              <button className="btn outline" onClick={() => router.refresh()}>
-                Try again
-              </button>
-            </div>
-          ) : (
-            list.map((e) => (
-              <EventCard
-                key={e.id}
-                event={e}
-                href={`${basePath}/events/${e.id}`}
-              />
-            ))
-          )}
-          {!loadingEvents && !error && !list.length && (
-            <div className="empty">
-              <p>
-                {events.length
-                  ? query.trim()
-                    ? `No upcoming opportunities match “${query.trim()}” with your current filters. Try another title, organizer, category, or location, or reset your filters.`
-                    : "No upcoming opportunities match these filters. Try a wider date range or distance, or reset your filters."
-                  : "No public upcoming opportunities are available yet. Events appear here after administrator approval. Check back soon or explore how to host an activity."}
-              </p>
-              {!events.length && (
-                <Link className="backlink" href={basePath ? "/demo/organizer" : "/profile?tab=settings"}>
-                  {basePath ? "Explore demo organizer tools" : "View community hosting options"}
-                </Link>
-              )}
-              {events.length > 0 && (
-                <button className="btn outline" onClick={reset}>
-                  Reset filters
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-        <div className="explore-host">
-          {basePath ? <Link href="/demo/organizer">Demo Organizer</Link> : hostingAction}
-        </div>
-      </aside>
     </div>
   );
 }

@@ -15,11 +15,13 @@ export function EventMap({
   events,
   onSelect,
   selectedId,
+  highlightedId,
   onArea,
   origin,
   onPick,
 }: {
   events: Event[];
+  highlightedId?: string | null;
   selectedId?: string | null;
   onSelect?: (id: string) => void;
   onArea?: (value: Coordinates) => void;
@@ -196,10 +198,11 @@ export function EventMap({
     for (const marker of markers.current) {
       const element = marker.getElement();
       if (element.dataset.eventId) {
+        element.classList.toggle("marker-highlighted", element.dataset.eventId === highlightedId);
         element.setAttribute("aria-pressed", String(element.dataset.eventId === selectedId));
       }
     }
-  }, [selectedId, validEvents, ready, origin]);
+  }, [selectedId, highlightedId, validEvents, ready, origin]);
   useEffect(() => {
     if (ready && validLocation(origin ?? null))
       map.current?.flyTo({
