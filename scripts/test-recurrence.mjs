@@ -19,8 +19,9 @@ try {
  create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text references storage.buckets(id),name text,owner_id text,metadata jsonb,unique(bucket_id,name));
  alter table storage.objects enable row level security;
  grant usage on schema storage to anon,authenticated;grant select on storage.objects to anon,authenticated;grant insert,update,delete on storage.objects to authenticated;`);
+  const permissionMigration = "202612150015_recurring_external_listing_permissions.sql";
   for (const file of (await readdir("supabase/migrations"))
-    .filter((f) => f.endsWith(".sql"))
+    .filter((f) => f.endsWith(".sql") && f !== permissionMigration)
     .sort())
     await db.exec(await readFile("supabase/migrations/" + file, "utf8"));
 
@@ -161,5 +162,82 @@ try {
   for (const actor of [null,owner,other,admin])
     check((await as(actor,"select * from storage.objects where bucket_id='event-covers'")).length,0);
   await denied(owner,"insert into storage.objects(bucket_id,name) values('event-covers','bypass.webp')");
+  const external = {
+    ...values, p_external_organizer: "External organizer", p_external_organization: "External organization",
+    p_permission_confirmed: true,
+  };
+  const createExternal = (input = external) =>
+    `select public.save_recurring_event(${literal(input)},${literal(rule)}) as id`;
+  const approveSeries = id => `select public.review_event_series('${id}',true,'Approved')`;
+  const inspectPermissions = async id => {
+    await db.exec("reset role");
+    return (await db.query(`select e.id,e.status,p.confirmed_by,p.confirmed_at
+      from public.events e left join lateral (select * from communityhub_private.event_listing_permissions p
+        where p.event_id=e.id order by p.confirmed_at desc limit 1) p on true
+      where e.series_id=(select series_id from public.events where id='${id}')
+      order by e.scheduled_local`)).rows;
+  };
+
+  const legacyExternal = (await as(admin,createExternal()))[0].id;
+  const before = await inspectPermissions(legacyExternal);
+  check(before.filter(row=>row.confirmed_by).length,1);
+  await assert.rejects(()=>as(admin,approveSeries(legacyExternal)),/External listings require a publication permission confirmation/);checks++;
+  check((await inspectPermissions(legacyExternal)).every(row=>row.status==="pending"),true);
+
+  const mismatched = (await as(admin,createExternal()))[0].id;
+  const mismatchId = (await inspectPermissions(mismatched)).at(-1).id;
+  await db.query("update public.events set external_organization='Different organization' where id=$1",[mismatchId]);
+  const unconfirmed = (await as(admin,createExternal()))[0].id;
+  await db.exec("reset role");
+  await db.query("delete from communityhub_private.event_listing_permissions where event_id=$1",[unconfirmed]);
+  await db.exec(await readFile("supabase/migrations/" + permissionMigration,"utf8"));
+  check((await inspectPermissions(mismatched)).at(-1).confirmed_by,null);
+  await assert.rejects(()=>as(admin,approveSeries(mismatched)),/External listings require a publication permission confirmation/);checks++;
+  const ordinaryAfterMigration = (await as(owner,create))[0].id;
+  check((await inspectPermissions(ordinaryAfterMigration)).filter(row=>row.confirmed_by).length,0);
+  await as(admin,approveSeries(ordinaryAfterMigration));
+  const recovered = await inspectPermissions(legacyExternal);
+  check(recovered.length,6);
+  check(recovered.every(row=>row.confirmed_by===admin && +row.confirmed_at===+before[0].confirmed_at),true);
+  await as(admin,approveSeries(legacyExternal));
+  check((await inspectPermissions(legacyExternal)).every(row=>row.status==="approved"),true);
+  check((await inspectPermissions(unconfirmed)).every(row=>!row.confirmed_by),true);
+  await assert.rejects(()=>as(admin,approveSeries(unconfirmed)),/External listings require a publication permission confirmation/);checks++;
+
+  const saveOne = confirmed => `select public.save_event_with_location(null,'One-time listing','Description','education',
+    '${values.p_starts_at}','${values.p_ends_at}','America/Los_Angeles','Venue','Address',34,-118,1,null,
+    'view_only','External Organizer','External Organization',null,null,${confirmed}) as id`;
+  await denied(admin,saveOne(false));
+  const oneTime = (await as(admin,saveOne(true)))[0].id;
+  await as(admin,`select public.review_event('${oneTime}',true,'Approved')`);
+  await denied(owner,createExternal());
+  await denied(admin,createExternal({...external,p_permission_confirmed:false}));
+
+  const newExternal = (await as(admin,createExternal()))[0].id;
+  check((await inspectPermissions(newExternal)).filter(row=>row.confirmed_by===admin).length,6);
+  await as(admin,approveSeries(newExternal));
+  const generated = (await inspectPermissions(newExternal)).at(-1).id;
+  // Isolate the generation path by making a previously generated future slot vacant.
+  await db.query("delete from communityhub_private.event_listing_permissions where event_id=$1",[generated]);
+  await db.query("delete from public.events where id=$1",[generated]);
+  const extend = id => `select public.extend_event_series((select series_id from public.events where id='${id}')) as added`;
+  await denied(owner,extend(newExternal));
+  await denied(admin,extend(unconfirmed));
+  check((await as(admin,extend(newExternal)))[0].added,1);
+  check((await as(admin,extend(newExternal)))[0].added,0);
+  check((await inspectPermissions(newExternal)).every(row=>row.status==="approved" && row.confirmed_by===admin),true);
+
+  const change = (input, replacement = null) => `select public.manage_event_series(
+    '${newExternal}','all',false,${literal(input)},${replacement ? literal(replacement) : "null"})`;
+  await denied(admin,change({...external,p_permission_confirmed:false}));
+  await as(admin,change({...external,p_title:"Updated external listing"}));
+  await as(admin,approveSeries(newExternal));
+  await as(admin,change(external,{...rule,interval:2}));
+  const replacement = (await as(admin,`select e.id from public.events e join public.event_series s on e.series_id=s.id
+    where s.continues_series=(select series_id from public.events where id='${newExternal}')
+    order by e.scheduled_local limit 1`))[0].id;
+  check((await inspectPermissions(replacement)).every(row=>row.confirmed_by===admin),true);
+  await as(admin,approveSeries(replacement));
+
   console.log("Recurring events: "+checks+" isolated recurrence, publication, cover access and storage checks passed.");
 }finally{await db.close();}
