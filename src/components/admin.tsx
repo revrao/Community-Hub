@@ -8,6 +8,7 @@ import { databaseMessage } from "@/lib/auth";
 import { EventCoverReview } from "./event-cover-review";
 import { ManageAdmins } from "./manage-admins";
 import { ManageOrganizers } from "./manage-organizers";
+import { ModerationHistory } from "./moderation-history";
 type Request = {
   user_id: string;
   display_name: string;
@@ -21,13 +22,11 @@ type Report = {
   status: string;
   created_at: string;
 };
-type Audit = { id: string; action: string; reason: string; created_at: string };
 export function Admin() {
   const [tab, setTab] = useState("Event Approvals");
   const [events, setEvents] = useState<EventRow[]>([]);
   const [requests, setRequests] = useState<Request[]>([]);
   const [reports, setReports] = useState<Report[]>([]);
-  const [audit, setAudit] = useState<Audit[]>([]);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -35,7 +34,7 @@ export function Admin() {
   const load = useCallback(async () => {
     try {
       const db = browserClient();
-      const [e, o, r, a] = await Promise.all([
+      const [e, o, r] = await Promise.all([
         db
           .from("events")
           .select("*")
@@ -43,19 +42,13 @@ export function Admin() {
           .order("created_at"),
         db.rpc("admin_organizer_requests"),
         db.from("reports").select("*").eq("status", "open").order("created_at"),
-        db
-          .from("moderation_actions")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .limit(50),
       ]);
-      const err = e.error || o.error || r.error || a.error;
+      const err = e.error || o.error || r.error;
       if (err) setError(databaseMessage(err.message));
       else {
         setEvents(e.data ?? []);
         setRequests(o.data ?? []);
         setReports(r.data ?? []);
-        setAudit(a.data ?? []);
       }
     } catch {
       setError("Unable to load administration data.");
@@ -292,20 +285,8 @@ export function Admin() {
           ) : (
             <p className="empty">No open reports.</p>
           )
-        ) : audit.length ? (
-          audit.map((a) => (
-            <div className="manage-row" key={a.id}>
-              <div>
-                <h3>{a.action.replaceAll("_", " ")}</h3>
-                <p className="muted small preserve-lines">{a.reason}</p>
-              </div>
-              <span className="small muted">
-                {new Date(a.created_at).toLocaleString()}
-              </span>
-            </div>
-          ))
         ) : (
-          <p className="empty">No moderation actions yet.</p>
+          <ModerationHistory />
         )}
       </section>
     </div>

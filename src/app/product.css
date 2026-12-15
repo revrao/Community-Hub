@@ -583,3 +583,36 @@ body:has(> .shell > .explore-discovery) > .image-credits-link { padding: 4px 12p
   .cover-review-image { justify-self: start; }
   .cover-review-actions label { flex-basis: 100%; }
 }
+
+.moderation-history-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 18px;
+}
+.moderation-history-filters select { width: auto; max-width: 100%; }
+.moderation-history-filters input { flex: 1 1 200px; width: auto; }
+.moderation-history-day { border-top: 1px solid var(--border); padding-top: 14px; }
+.moderation-history-day + .moderation-history-day { margin-top: 12px; }
+.moderation-history-day h3 { margin: 0 0 4px; font-size: .95rem; }
+.moderation-history-day ul { list-style: none; padding: 0; margin: 0; }
+.moderation-history-day li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.moderation-history-day li + li { border-top: 1px solid var(--border); }
+.moderation-history-day li p { margin: 3px 0 0; }
+.moderation-history-day time { white-space: nowrap; }
+.moderation-history-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--blue);
+}
