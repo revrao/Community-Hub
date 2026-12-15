@@ -35,10 +35,11 @@ export async function normalizeAvatar(bytes: Uint8Array, mimeType: string) {
     );
   }
 }
-export async function readAvatarForm(request: Request) {
-  const limit = MAX_AVATAR_BYTES + 64 * 1024;
+export async function readPhotoForm(request: Request, maxBytes: number) {
+  const limit = maxBytes + 64 * 1024;
+  const sizeError = `Choose an image no larger than ${maxBytes / (1024 * 1024)} MB.`;
   if (Number(request.headers.get("content-length")) > limit)
-    throw new Error("Choose an image no larger than 5 MB.");
+    throw new Error(sizeError);
   if (!request.headers.get("content-type")?.startsWith("multipart/form-data;"))
     throw new Error("Choose an image to upload.");
   const reader = request.body?.getReader();
@@ -52,7 +53,7 @@ export async function readAvatarForm(request: Request) {
       size += value.byteLength;
       if (size > limit) {
         await reader.cancel();
-        throw new Error("Choose an image no larger than 5 MB.");
+        throw new Error(sizeError);
       }
       chunks.push(value);
     }
@@ -62,7 +63,10 @@ export async function readAvatarForm(request: Request) {
   const form = await new Response(Buffer.concat(chunks), {
     headers: { "Content-Type": request.headers.get("content-type")! },
   }).formData();
-  const file = form.get("photo");
+  return form;
+}
+export async function readAvatarForm(request: Request) {
+  const file = (await readPhotoForm(request, MAX_AVATAR_BYTES)).get("photo");
   if (!(file instanceof File)) throw new Error("Choose an image to upload.");
   return file;
 }

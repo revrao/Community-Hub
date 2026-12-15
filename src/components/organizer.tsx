@@ -3,6 +3,8 @@ import { managedEvents as loadManagedEvents } from "@/app/organizer/actions";
 import { horizonReminder } from "@/lib/series-horizon";
 import { scheduleDayOffset, scheduleEndDate } from "@/lib/recurrence-ui";
 import { RecurrenceControls, defaultRecurrence, type RecurrenceRule } from "./recurrence-controls";
+import { parseCoverProvenance } from "@/lib/event-covers";
+import { EventCoverEditor, saveCover, type CoverChange } from "./event-cover-editor";
 import { Icon } from "./ui";
 import { AttendanceVerification } from "./attendance-verification";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
@@ -85,6 +87,9 @@ export function Organizer({ administrative = false }: { administrative?: boolean
     dialog.querySelector<HTMLButtonElement>("[data-keep-events]")?.focus({ preventScroll: true });
   }, [cancelTarget]);
   const [events, setEvents] = useState<EventRow[]>([]);
+  const [coverChange, setCoverChange] = useState<CoverChange>(null);
+  const [coverRetryId, setCoverRetryId] = useState<string | null>(null);
+  const savingEvent = useRef(false);
   const [editing, setEditing] = useState<EventRow | null | undefined>(
     undefined,
   );
@@ -103,7 +108,7 @@ export function Organizer({ administrative = false }: { administrative?: boolean
   const recurrenceChanged = editing?.series_id
     ? recurrence !== null && JSON.stringify(recurrence) !== recurrenceBaseline.current
     : recurrence !== null;
-  const confirmDiscard = useUnsavedChanges(dirty || recurrenceChanged);
+  const confirmDiscard = useUnsavedChanges(dirty || recurrenceChanged || coverChange !== null);
   const fingerprint = () => JSON.stringify({fields: formRef.current ? Array.from(new FormData(formRef.current).entries()).filter(([name]) => !name.startsWith("fallback-")).sort(([a],[b]) => a.localeCompare(b)) : [], location, scheduleStart, scheduleEnd});
   useEffect(() => { baseline.current = fingerprint(); setDirty(false); }, [editing]);
   useEffect(() => { if (editing !== undefined) setDirty(fingerprint() !== baseline.current); }, [location,external,mode,scheduleStart,scheduleEnd]);
@@ -187,6 +192,7 @@ export function Organizer({ administrative = false }: { administrative?: boolean
   const startEdit = (event: EventRow | null) => {
     if (editing === event) return;
     if (!confirmDiscard()) return;
+    setCoverChange(null); setCoverRetryId(null);
     setRecurrence(null); setEditScope("one"); setScheduleStart(event ? localDate(event.starts_at) : "");
     setScheduleEnd(event ? localDate(event.ends_at) : "");
     setDaysLater(event ? String(scheduleDayOffset(localDate(event.starts_at), localDate(event.ends_at))) : "0");
@@ -260,6 +266,25 @@ export function Organizer({ administrative = false }: { administrative?: boolean
           className="card card-pad editor event-editor"
           onSubmit={async (e) => {
             e.preventDefault();
+            if (savingEvent.current) return;
+            if (coverRetryId) {
+              const change = coverChange;
+              savingEvent.current = true;
+              try {
+                const ok = await action(async () => {
+                  if (change) await saveCover(coverRetryId, change);
+                  return { error: null };
+                }, "Event saved.");
+                if (ok) { setDirty(false); setRecurrence(null); setCoverChange(null); setCoverRetryId(null); setEditing(undefined); }
+              } finally {
+                savingEvent.current = false;
+              }
+              return;
+            }
+            if (coverChange && coverChange !== "remove" && !parseCoverProvenance(coverChange.provenance)) {
+              setError("Complete the cover image’s source and permission before submitting.");
+              return;
+            }
             const f = new FormData(e.currentTarget);
 
             const start = new Date(scheduleStart),
@@ -315,13 +340,36 @@ export function Organizer({ administrative = false }: { administrative?: boolean
                 ? browserClient().rpc("save_recurring_event", { p_values: { ...values, p_local_start: scheduleStart, p_local_end: scheduleEnd }, p_rule: recurrence })
                 : browserClient().rpc("save_event_with_location", values);
             if (editing?.series_id && editScope !== "one" && !window.confirm("Update future occurrences in this scope? Completed events and participation history are preserved. Approval will be required again.")) return;
-            const ok = await action(call,
-              "Event submitted for administrator approval. It will be public after approval.",
-            );
-            if (ok) { setDirty(false); setRecurrence(null); setEditing(undefined); }
+            savingEvent.current = true;
+            try {
+              const ok = await action(async () => {
+                const saved = await call();
+                if (saved.error || !coverChange) return saved;
+                const id = editing?.id ?? (typeof saved.data === "string" ? saved.data : null);
+                if (!id) return { error: { message: "Event saved, but the cover could not be attached. Open the saved event to add it." } };
+                try {
+                  await saveCover(id, coverChange);
+                } catch (error) {
+                  setCoverRetryId(id);
+                  return { error: { message: "Event saved. " + (error instanceof Error ? error.message : "Cover upload failed.") } };
+                }
+                return saved;
+              }, "Event submitted for administrator approval. It will be public after approval.");
+              if (ok) { setDirty(false); setCoverChange(null); setRecurrence(null); setEditing(undefined); }
+            } finally {
+              savingEvent.current = false;
+            }
           }}
         >
+          {coverRetryId ? <>
+            <h2>Finish saving the cover</h2>
+            <EventCoverEditor id={coverRetryId} series={Boolean(recurrence || editing?.series_id)}
+              disabled={busy} change={coverChange} onChange={setCoverChange} />
+            <button className="btn" disabled={busy}>{coverChange ? "Retry cover change" : "Done"}</button>
+          </> : <>
           <h2 ref={editorHeading} tabIndex={-1}>{editing ? "Edit Event" : "Create a New Event"}</h2>
+          <EventCoverEditor id={editing?.id} series={Boolean(recurrence || editing?.series_id)}
+            disabled={busy} change={coverChange} onChange={setCoverChange} />
           <fieldset className="external-organizer-fields stack">
             <legend>Schedule</legend>
             {(!editing || editing.series_id) && (
@@ -472,13 +520,13 @@ export function Organizer({ administrative = false }: { administrative?: boolean
             }
             onChange={setLocation}
           />
-          {(dirty || recurrenceChanged) && <p className="small muted" role="status">Unsaved changes</p>}
+          {(dirty || recurrenceChanged || coverChange !== null) && <p className="small muted" role="status">Unsaved changes</p>}
           {editing?.status === "approved" && <p className="soft-note">Submitting these changes sends this approved event back for administrator approval. It will be hidden from public discovery until approved again; existing registrations are retained.</p>}
           <div className="row wrap">
             <button
               type="button"
               className="btn ghost"
-              onClick={() => { if (confirmDiscard()) { setDirty(false); setRecurrence(null); setEditing(undefined); } }}
+              onClick={() => { if (confirmDiscard()) { setDirty(false); setRecurrence(null); setCoverChange(null); setCoverRetryId(null); setEditing(undefined); } }}
             >
               Cancel
             </button>
@@ -486,6 +534,7 @@ export function Organizer({ administrative = false }: { administrative?: boolean
               {busy ? "Submitting…" : "Submit for Approval"}
             </button>
           </div>
+          </>}
         </form>
       )}
       <section className="organizer-events" aria-labelledby="my-events">
@@ -553,7 +602,7 @@ export function Organizer({ administrative = false }: { administrative?: boolean
                         <div className="organizer-more-panel">
                           {hasParticipants && <button onClick={() => {
                             if (editing !== undefined && !confirmDiscard()) return;
-                            if (editing !== undefined) { setDirty(false); setRecurrence(null); setEditing(undefined); }
+                            if (editing !== undefined) { setDirty(false); setRecurrence(null); setCoverChange(null); setCoverRetryId(null); setEditing(undefined); }
                             void loadAttendees(event);
                           }}>Participants</button>}
                           {canWithdraw && <button disabled={busy} onClick={() => {

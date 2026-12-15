@@ -9,7 +9,7 @@ const check = (actual, expected) => {
   checks++;
 };
 try {
-  await db.exec(`create role anon; create role authenticated; create schema auth;
+  await db.exec(`create role anon; create role authenticated; create role service_role; create schema auth;
  create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb not null default '{}');
  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
  grant usage on schema auth to anon,authenticated; grant execute on function auth.uid() to anon,authenticated;
@@ -116,5 +116,50 @@ try {
   const changedId=(await as(owner,`select id from public.events where series_id='${chain[0].id}' order by scheduled_local`))[0].id;
   await denied(other,`select public.manage_event_series('${changedId}','all',false,${literal(values)},${literal(rule)})`);
   await denied(owner,`select public.manage_event_series('${changedId}','one',false,${literal(values)},${literal(rule)})`);
-  console.log("Recurring events: "+checks+" isolated calendar, publication, ownership and idempotency checks passed.");
+  // Use the real SQL permissions with separate organizer, member, admin and service actors.
+  const coverVersion = "70000000-0000-4000-8000-000000000001";
+  const newVersion = "70000000-0000-4000-8000-000000000002";
+  const save = (event, actor, version) =>
+    `select public.save_event_cover('${event}','${actor}',${version ? "'"+version+"'" : "null"},'Photographer and permission')`;
+  const viaServer = async (sql) => {
+    await db.exec("reset role; set role service_role");
+    return db.query(sql);
+  };
+  const coverAccess = async (actor, event, version, review = false) => (await as(actor,
+    `select public.event_cover_access('${event}','${version}',${review}) as status`))[0].status;
+  const reviewCover = (event, version, status) =>
+    `select public.review_event_cover('${event}','${version}','${status}')`;
+  await denied(owner, save(openId, owner, coverVersion));
+  await assert.rejects(() => viaServer(save(openId, other, coverVersion))); checks++;
+  await viaServer(save(openId, owner, coverVersion));
+  check(await coverAccess(null, openId, coverVersion),null);
+  check(await coverAccess(member, openId, coverVersion),null);
+  check(await coverAccess(other, openId, coverVersion, true),null);
+  check(await coverAccess(owner, openRows.find(row=>row.id!==openId).id, coverVersion, true),"pending");
+  check((await as(other,"select * from public.pending_event_covers()")).length,0);
+  check((await as(admin,"select * from public.pending_event_covers()"))[0].version,coverVersion);
+  await denied(owner,reviewCover(openId,coverVersion,"public"));
+  await as(admin,reviewCover(openId,coverVersion,"signed_in"));
+  check(await coverAccess(null,openId,coverVersion),null);
+  check(await coverAccess(member,openId,coverVersion),"signed_in");
+  check(await coverAccess(member,openRows.find(row=>row.id!==openId).id,coverVersion),"signed_in");
+  check((await as(null,`select * from public.event_cover_versions(array['${openId}'::uuid])`)).length,0);
+  check((await as(member,`select * from public.event_cover_versions(array['${openId}'::uuid])`)).length,1);
+  await viaServer(save(openId,owner,newVersion));
+  check(await coverAccess(owner,openId,coverVersion,true),null);
+  await denied(admin,reviewCover(openId,coverVersion,"public"));
+  await as(admin,reviewCover(openId,newVersion,"public"));
+  check(await coverAccess(null,openId,newVersion),"public");
+  await viaServer(save(openId,owner,null));
+  check(await coverAccess(null,openId,newVersion),null);
+  await viaServer(save(replaceId,owner,coverVersion));
+  check(await coverAccess(owner,changedId,coverVersion,true),"pending");
+  await as(admin,reviewCover(replaceId,coverVersion,"rejected"));
+  check(await coverAccess(member,changedId,coverVersion),null);
+  await db.exec(`reset role; create policy test_permissive_bucket on storage.objects for all to anon,authenticated using(true) with check(true);
+    insert into storage.objects(bucket_id,name) values ('event-covers','cover.webp')`);
+  for (const actor of [null,owner,other,admin])
+    check((await as(actor,"select * from storage.objects where bucket_id='event-covers'")).length,0);
+  await denied(owner,"insert into storage.objects(bucket_id,name) values('event-covers','bypass.webp')");
+  console.log("Recurring events: "+checks+" isolated recurrence, publication, cover access and storage checks passed.");
 }finally{await db.close();}

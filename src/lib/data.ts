@@ -46,6 +46,7 @@ export type Event = {
   address: string;
   locationZip?: string | null;
   image: string;
+  cover?: string;
   capacity: number;
   points: number;
   description: string;

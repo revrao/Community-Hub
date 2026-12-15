@@ -5,6 +5,7 @@ import Link from "next/link";
 import { browserClient } from "@/lib/supabase/browser";
 import { type EventRow } from "@/lib/data";
 import { databaseMessage } from "@/lib/auth";
+import { EventCoverReview } from "./event-cover-review";
 import { ManageAdmins } from "./manage-admins";
 import { ManageOrganizers } from "./manage-organizers";
 type Request = {
@@ -127,6 +128,7 @@ export function Admin() {
       </div>
       <section className="card card-pad">
         <h2>{tab}</h2>
+        {tab === "Event Approvals" && <EventCoverReview />}
         {loading ? (
           <p className="empty" role="status">
             Loading review queues…

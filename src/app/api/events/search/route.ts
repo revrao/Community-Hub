@@ -6,7 +6,7 @@ export async function GET(request: NextRequest) {
     .trim()
     .slice(0, 200);
   if (!query) return NextResponse.json({ events: [], total: 0 });
-  const data = await getEvents();
+  const data = await getEvents("any", { includeCovers: false });
   if (data.error)
     return NextResponse.json(
       { error: data.error },
