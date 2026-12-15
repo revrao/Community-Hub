@@ -4,7 +4,12 @@ import { eventCoverStorage } from "@/lib/supabase/event-cover-storage";
 import { serverClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
-const miss = () => new Response(null, { status: 404, headers: { "Cache-Control": "private, no-store" } });
+const deliveryHeaders = {
+  "Cache-Control": "private, no-store",
+  "CDN-Cache-Control": "no-store",
+  "Vary": "Cookie",
+};
+const miss = () => new Response(null, { status: 404, headers: deliveryHeaders });
 
 export async function GET(request: Request, context: {
   params: Promise<{ id: string; version: string; variant: string }>;
@@ -19,12 +24,12 @@ export async function GET(request: Request, context: {
     const cacheable = !preview && result.data === "public";
     const etag = `"${version}-${variant}"`;
     const headers = new Headers({
+      ...deliveryHeaders,
       "Content-Type": "image/webp",
-      "Cache-Control": cacheable ? "private, no-cache" : "private, no-store",
       "X-Content-Type-Options": "nosniff",
-      "Vary": "Cookie",
     });
     if (cacheable) {
+      headers.set("Cache-Control", "private, no-cache");
       headers.set("ETag", etag);
       if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers });
     }

@@ -1,6 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseConfig } from "@/lib/supabase/config";
+
+const coverDeliveryPath = /^\/api\/event-covers\/[^/]+\/[^/]+\/[^/]+\/?$/;
+
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
   const { url, key } = supabaseConfig();
@@ -22,7 +25,10 @@ export async function proxy(request: NextRequest) {
   } catch {
     /* Pages present connection failures without exposing credentials. */
   }
-  response.headers.set("Cache-Control", "private, no-store");
+  // The cover handler authorizes cache revalidation. Keep cookie refreshes no-store.
+  const delegatesCaching = (request.method === "GET" || request.method === "HEAD")
+    && coverDeliveryPath.test(request.nextUrl.pathname) && !response.cookies.getAll().length;
+  if (!delegatesCaching) response.headers.set("Cache-Control", "private, no-store");
   return response;
 }
 export const config = {
